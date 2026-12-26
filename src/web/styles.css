@@ -120,7 +120,8 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 .tray, .actions { display: grid; gap: 2px; justify-content: center; }
 .actions { gap: 4px; padding-top: 6px; border-top: 1px solid rgb(255 255 255 / 0.14); }
 .tray .group { position: relative; display: grid; justify-content: center; }
-.flyout { left: calc(100% + 20px); top: 50%; translate: 0 -50%; width: max-content; padding: 16px; border-radius: 28px; display: grid; gap: 10px; }
+/* The glass is painted under all text, so a pop-up over other panels needs a body of its own. */
+.flyout { z-index: 3; background: rgb(17 38 39 / 0.96); left: calc(100% + 20px); top: 50%; translate: 0 -50%; width: max-content; padding: 16px; border-radius: 28px; display: grid; gap: 10px; }
 .flyout p { color: var(--soft); font-size: 14px; max-width: 220px; }
 .kinds { display: grid; grid-template-columns: auto auto; gap: 2px; }
 .kinds:has(> :only-child) { grid-template-columns: auto; }

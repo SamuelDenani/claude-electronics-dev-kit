@@ -29,12 +29,18 @@ Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 
 ## Usar
 
+- **Pôr uma peça:** abra a categoria na barra da esquerda, clique na peça, leve com o mouse e clique onde ela vai. R gira, Esc cancela. Perto da protoboard, as pernas encaixam nos furos.
+- **Selecionar:** o clique pega o que está na frente. Peça e fio ganham do furo que está embaixo. Delete tira.
+- **Mover uma peça:** arraste.
 - **Ligar um fio:** arraste de um pino até outro.
 - **Ver um pino:** passe o mouse para a lupa, clique para os detalhes.
+- **Balões:** quem apontou está escrito no alto. Clique para os detalhes, no × para fechar.
 - **Ler o diário:** passe o mouse num pino citado para acendê-lo, clique para a câmera ir até ele. Clicar num pino na cena mostra só o que fala dele.
-- **Mover uma peça:** clique nela e depois arraste. Perto da protoboard, as pernas encaixam nos furos.
-- **Girar a cena:** arraste o fundo. Role para aproximar.
-- **Atalhos:** Cmd+Z desfaz, Cmd+Shift+Z refaz, Delete tira a peça ou o fio, Esc solta tudo.
+- **Câmera no trackpad:** dois dedos giram, Shift e dois dedos deslocam, pinça aproxima.
+- **Câmera no mouse:** arraste o fundo para girar, botão direito desloca, a roda aproxima.
+- **Atalhos:** Cmd+Z desfaz, Cmd+Shift+Z refaz, Esc cancela ou solta a seleção.
+
+Quando o Claude começa a usar a bancada e nenhuma aba está conectada, o servidor abre o navegador nela.
 
 ## Antes de encaixar um fio de verdade
 
@@ -47,6 +53,7 @@ A checagem do circuito procura erros conhecidos, como curto, 5 V num pino de 3,3
 | Variável | Padrão | Para quê |
 | --- | --- | --- |
 | `ELECTRONICS_KIT_PORT` | `4747` | Porta do servidor |
+| `ELECTRONICS_KIT_OPEN` | ligado | `0` impede o servidor de abrir o navegador |
 | `ELECTRONICS_KIT_DATA_DIR` | `~/.claude-electronics-dev-kit` | Onde a bancada fica salva |
 
 O servidor não tem login. Ele só escuta em 127.0.0.1 e recusa pedidos vindos de outros sites.

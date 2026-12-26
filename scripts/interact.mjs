@@ -71,8 +71,10 @@ await drag({ x: 200, y: 410 }, { x: 330, y: 425 });
 await until('the pen draws on the mat', async () => Object.values((await ws()).sketches).some((s) => s.by === 'human'));
 await page.keyboard.press('Escape');
 
+await page.getByRole('button', { name: 'Componentes' }).click();
 await page.getByRole('button', { name: 'Pôr LED' }).click();
-await until('the tray adds a part', async () => Boolean((await ws()).parts.led1));
+await page.mouse.click(260, 420);
+await until('a part is taken from the menu and clicked into place', async () => Boolean((await ws()).parts.led1));
 // The demo moves on by itself, so record what it does instead of trying to catch it in the act.
 await page.evaluate(() => {
   window.__seen = [];

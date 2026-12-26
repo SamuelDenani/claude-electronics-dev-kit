@@ -33,7 +33,9 @@ function insets(root: HTMLElement) {
   const [top, dock] = [box('.top'), box('.dock')];
   // On a phone the tray lies along the bottom and the panels stack above it.
   if (dock.width > dock.height) return { left: 0, right: 0, top: top.bottom + 8, bottom: height - dock.top + Math.min(height * 0.18, 150) };
-  return { left: dock.right + 8, right: width - box('.side').left + 8, top: top.bottom + 4, bottom: 24 };
+  // The scene is framed above the legend, so it does not start out covering the bench.
+  const legend = root.querySelector('.legend')?.getBoundingClientRect();
+  return { left: dock.right + 8, right: width - box('.side').left + 8, top: top.bottom + 4, bottom: legend?.height ? height - legend.top + 4 : 24 };
 }
 
 function ConnectHelp({ close }: { close(): void }) {
@@ -64,6 +66,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage>(null);
   const overlay = useRef<OverlayHandle>(null);
+  const refit = useRef(() => {});
   const size = useRef({ width: 1, height: 1, left: 0, right: 0, top: 0, bottom: 0 });
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState<string>();
@@ -118,6 +121,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       el.style.setProperty('--free-right', `${free.right}px`);
       s.resize(width, height, free);
     };
+    refit.current = fit;
     const observer = new ResizeObserver(fit);
     observer.observe(root.current!);
     fit();
@@ -181,6 +185,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     await client.play(POTENTIOMETER_SCRIPT, controller.signal);
     setPlaying(undefined);
   };
+
+  useEffect(() => refit.current(), [legend]);
 
   const hold = (kind: string, e: React.MouseEvent) => {
     setMenu(undefined);

@@ -128,7 +128,7 @@ export class Stage {
   }
 
   resize(width: number, height: number, inset: Stage['inset']): void {
-    const moved = width !== this.width || height !== this.height;
+    const moved = width !== this.width || height !== this.height || inset.bottom !== this.inset.bottom;
     this.width = width;
     this.height = height;
     this.inset = inset;
