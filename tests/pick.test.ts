@@ -51,3 +51,24 @@ describe.each(['iso', 'top'] as const)('clicking on the bench, seen from %s', (v
     expect(click(s, { x: 0, y: 0, z: 55 })).toBeUndefined();
   });
 });
+
+describe.each(['iso', 'top'] as const)('pins on modules, seen from %s', (view) => {
+  it('are still reachable where they are drawn, and the body still picks the part', async () => {
+    const engine = new Engine(emptyWorkspace());
+    for (const [kind, position] of [['relay-2ch', [-35, -60]], ['pc-psu', [-35, 0]], ['resistor', [-35, 45]], ['led', [-5, 45]]] as const) {
+      await engine.call('add_part', { kind, position }, 'human');
+    }
+    const ws = engine.workspace;
+    const s = sceneOf(ws, view);
+    // Where each pin is visible: the top of the header, the top of a screw, the coloured post, the bend of a leg.
+    const drawn = (ref: string, up: number, toward = 0) => above({ ...terminalPoint(ws, ref), z: terminalPoint(ws, ref).z + toward }, up);
+    expect(click(s, drawn('relay1.IN1', 4))).toEqual({ type: 'terminal', id: 'relay1.IN1' });
+    // In perspective the relay's own blue block hides the back screws.
+    if (view === 'top') expect(click(s, drawn('relay1.NO1', 2.5))).toEqual({ type: 'terminal', id: 'relay1.NO1' });
+    expect(click(s, drawn('psu1.5V', 1.5, 3.5))).toEqual({ type: 'terminal', id: 'psu1.5V' });
+    expect(click(s, drawn('r1.1', 4))).toEqual({ type: 'terminal', id: 'r1.1' });
+    expect(click(s, { x: -35, y: 5, z: 45 })).toEqual({ type: 'part', id: 'r1' });
+    expect(click(s, { x: -5, y: 14, z: 45 })).toEqual({ type: 'part', id: 'led1' });
+    expect(click(s, { x: -35, y: 22, z: -5 })).toEqual({ type: 'part', id: 'psu1' });
+  });
+});

@@ -18,8 +18,8 @@ export interface PickScene {
 const WIRE_REACH = 4;
 /** A hole only wins this close to its centre, in mm, so the body of the breadboard can be picked too. */
 const HOLE_REACH = 1.6;
-/** On any other part a pin wins only when the pointer is on the pin itself, in mm. */
-const PIN_REACH = 2.5;
+/** On any other part a pin wins only near where it is drawn, in mm: headers stand above their contact point. */
+const PIN_REACH = 5.2;
 
 export function project(scene: PickScene, p: Point): { x: number; y: number; visible: boolean } {
   const v = new THREE.Vector3(p.x, p.y, p.z).project(scene.camera);
@@ -85,6 +85,21 @@ function wireNear(scene: PickScene, x: number, y: number): string | undefined {
   return best;
 }
 
+/** The pin of a part next to the very point that was hit. Screen distance would change with the zoom. */
+function pinAt(scene: PickScene, part: string, point: THREE.Vector3): string | undefined {
+  let best: string | undefined;
+  let bestDistance = PIN_REACH;
+  for (const t of defOf(scene.ws.parts[part]!).terminals) {
+    const p = terminalPoint(scene.ws, `${part}.${t.id}`);
+    const distance = point.distanceTo(new THREE.Vector3(p.x, p.y, p.z));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = `${part}.${t.id}`;
+    }
+  }
+  return best;
+}
+
 /**
  * What a click at x, y means: whatever is visibly in front. A wire or a part hides the holes and pins behind it.
  */
@@ -100,14 +115,8 @@ export function pick(scene: PickScene, x: number, y: number, radius = 15): Selec
   const field = !kind || kind === 'breadboard-400' || kind === 'nodemcu-v3';
   const near = field ? wireNear(scene, x, y) : undefined;
   if (near) return { type: 'wire', id: near };
-  const terminal = nearestTerminal(scene, x, y, radius, { only: id });
-  if (terminal) {
-    const onPin = () => {
-      const p = terminalPoint(scene.ws, terminal);
-      return hit!.point.distanceTo(new THREE.Vector3(p.x, p.y, p.z)) < PIN_REACH;
-    };
-    if (field || onPin()) return { type: 'terminal', id: terminal };
-  }
+  const terminal = field ? nearestTerminal(scene, x, y, radius, { only: id }) : pinAt(scene, id!, hit!.point);
+  if (terminal) return { type: 'terminal', id: terminal };
   return id ? { type: 'part', id } : undefined;
 }
 
