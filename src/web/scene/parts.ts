@@ -65,7 +65,6 @@ function buildBreadboard(): THREE.Group {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(strips, 3));
   const lines = new THREE.LineSegments(geometry, holoLine);
   lines.userData.ghost = true;
-  lines.renderOrder = 1;
   group.add(lines);
   return group;
 }

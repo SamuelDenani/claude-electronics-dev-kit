@@ -42,12 +42,11 @@ export class PartBuilder {
     this.group.add(mesh);
     if (options.ghost) {
       const light = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({
-        map: texture, color: LIGHT.holo, transparent: true, depthWrite: false, clippingPlanes: [holoPlane],
+        map: texture, color: LIGHT.holo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, clippingPlanes: [holoPlane],
       }));
       light.position.copy(mesh.position);
       light.rotation.copy(mesh.rotation);
       light.userData.ghost = true;
-      light.renderOrder = 1; // over the dark hologram body, so pin labels stay readable
       this.group.add(light);
     }
     return mesh;
@@ -95,7 +94,6 @@ export class PartBuilder {
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
       const lines = new THREE.LineSegments(geometry, holoLine);
       lines.userData.ghost = true;
-      lines.renderOrder = 1;
       this.group.add(lines);
     }
     const merged = fills.length ? mergeGeometries(fills) : null;

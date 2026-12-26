@@ -25,8 +25,6 @@ export type Selection = { type: 'terminal' | 'part' | 'wire'; id: string };
 
 interface PartView { part: Part; key: string; group: THREE.Group; target: THREE.Vector3; settle: number }
 
-const BACKDROP = 0xa9adb1;
-
 const MOTION = typeof matchMedia === 'undefined' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Stage {
@@ -68,19 +66,17 @@ export class Stage {
   constructor(private canvas: HTMLCanvasElement, private panels: () => GlassPanel[], private on: StageCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
     this.glass = new GlassCompositor(this.renderer, 4);
 
-    // A grey studio sweep: the desk fades into the background, so there is no horizon.
-    this.scene.background = new THREE.Color(BACKDROP);
-    this.scene.fog = new THREE.Fog(BACKDROP, 420, 1150);
+    this.scene.background = new THREE.Color(0xa9adb1);
     this.scene.environment = studioEnvironment(this.renderer);
-    this.scene.environmentIntensity = 0.6;
-    // One huge softbox up front: wide, soft shadows, and sky and bounce light from every side.
-    const key = new THREE.DirectionalLight(0xfff6ea, 2.7);
+    this.scene.environmentIntensity = 0.5;
+    // One huge softbox up front, with wide soft shadows.
+    const key = new THREE.DirectionalLight(0xfff3e2, 2.15);
     key.position.set(-120, 320, 90);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -88,14 +84,15 @@ export class Stage {
     key.shadow.bias = -0.0005;
     key.shadow.radius = 14;
     key.shadow.blurSamples = 24;
-    const ambient = new THREE.HemisphereLight(0xf4f8ff, 0x6c6864, 0.55);
     // The reflector behind: draws a bright edge around everything on the bench.
-    const back = new THREE.DirectionalLight(0xffffff, 2.6);
-    back.position.set(90, 150, -260);
+    const back = new THREE.DirectionalLight(0xffffff, 2.4);
+    back.position.set(150, 70, -240);
+    const fill = new THREE.DirectionalLight(0x8fd6e0, 0.32);
+    fill.position.set(200, 120, 160);
     // Seen from below, the board still needs light on its underside.
-    const under = new THREE.DirectionalLight(0xeef4f6, 1.1);
+    const under = new THREE.DirectionalLight(0xcfe6ea, 1.1);
     under.position.set(40, -200, 60);
-    this.scene.add(key, ambient, back, under, this.mat, this.scan);
+    this.scene.add(key, back, fill, under, this.mat, this.scan);
 
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 70, maxDistance: 620, zoomSpeed: 0.8, rotateSpeed: 0.75 });
@@ -563,7 +560,7 @@ export class Stage {
     const open = Math.min(1, Math.min(this.hologram, 1 - this.hologram) * 14);
     this.scan.material.uniforms.uOpen!.value = open;
     this.scan.visible = open > 0.001;
-    holoFill.opacity = 0.45 + Math.sin(this.time * 1.3) * 0.02;
+    holoFill.opacity = 0.2 + Math.sin(this.time * 1.3) * 0.02;
 
     for (const view of this.parts.values()) {
       if (view.group.position.distanceToSquared(view.target) > 0.0004) {
@@ -589,8 +586,6 @@ export class Stage {
     this.mat.rotation.x = below ? Math.PI : 0;
     this.mat.position.y = below ? 70 : 0;
     this.mat.getObjectByName('print')!.visible = !below;
-    // No light reaches that ceiling, so it glows a little to stay the same studio grey.
-    ((this.mat.getObjectByName('surface') as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = below ? 1.3 : 0;
   }
 
   private draw(): void {

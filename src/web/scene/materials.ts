@@ -41,10 +41,10 @@ export const blackPlastic = () => solid(0x15171a, 0.55);
 export const epoxy = () => solid(0x1c1e21, 0.42);
 
 export const holoLine = new THREE.LineBasicMaterial({
-  color: LIGHT.holo, transparent: true, opacity: 0.95, depthWrite: false, clippingPlanes: [holoPlane],
+  color: LIGHT.holo, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, clippingPlanes: [holoPlane],
 });
 export const holoFill = new THREE.MeshBasicMaterial({
-  color: new THREE.Color(0.008, 0.05, 0.075), transparent: true, opacity: 0.45, depthWrite: false,
+  color: new THREE.Color(0.05, 0.2, 0.26), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false,
   side: THREE.DoubleSide, clippingPlanes: [holoPlane],
   // Bottom faces lie exactly on the mat; without this they z-fight into blocks.
   polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,

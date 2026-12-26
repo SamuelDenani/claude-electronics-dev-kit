@@ -14,8 +14,8 @@ const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 /** Free area of the canvas, in CSS pixels, once the panels have taken theirs. */
 function insets(width: number) {
   if (width < 760) return { left: 0, right: 0, top: 118, bottom: 236 };
-  if (width < 1120) return { left: 0, right: 275, top: 72, bottom: 90 };
-  return { left: 251, right: 296, top: 65, bottom: 96 };
+  if (width < 1120) return { left: 0, right: 320, top: 84, bottom: 104 };
+  return { left: 292, right: 344, top: 76, bottom: 112 };
 }
 
 function Activity({ events }: { events: KitEvent[] }) {
