@@ -446,7 +446,7 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'capture_view',
     title: 'Ver a tela',
-    description: 'A picture of the 3D view exactly as the user sees it now. Needs the UI open in a browser.',
+    description: 'A picture of the 3D scene from the camera the user has now, without the side panels and with the terminal id beside each pointer. Needs the UI open in a browser.',
     input: z.object({}),
     readOnly: true,
     run: async ({ host }) => {

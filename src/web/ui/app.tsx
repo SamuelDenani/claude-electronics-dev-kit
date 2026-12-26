@@ -94,7 +94,10 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       onFrame: () => overlay.current?.place(s, size.current),
     });
     stage.current = s;
-    if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) Object.assign(window, { __stage: s, __client: client });
+    if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
+      s.adaptive = false;
+      Object.assign(window, { __stage: s, __client: client });
+    }
     const fit = () => {
       const { clientWidth: width, clientHeight: height } = root.current!;
       size.current = { width, height, ...insets(width) };

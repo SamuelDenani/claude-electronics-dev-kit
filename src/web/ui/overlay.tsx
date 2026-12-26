@@ -1,5 +1,5 @@
 import { useImperativeHandle, useRef, type Ref } from 'react';
-import { findTerminal, pinStatusOf, type Pointer, type Workspace } from '../../core/index.js';
+import { findTerminal, pinStatusOf, terminalPoint, type Pointer, type Workspace } from '../../core/index.js';
 import type { Stage } from '../scene/stage.js';
 
 export interface OverlayHandle {
@@ -92,7 +92,17 @@ export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; 
         const cx = Math.min(Math.max(target.x, LENS / 2 + 8), size.width - LENS / 2 - 8);
         const cy = below ? target.y + LENS / 2 + 34 : target.y - LENS / 2 - 34;
         lens.current!.style.transform = `translate(${cx - LENS / 2}px, ${cy - LENS / 2}px)`;
-        lens.current!.dataset.lens = `${target.x},${target.y},2.3`;
+        // Look slightly inward of the pin, so its printed label is inside the lens too.
+        const { part } = findTerminal(ws, stage.hover!);
+        const pin = terminalPoint(ws, stage.hover!);
+        const shift = part.kind === 'nodemcu-v3' ? 1.3 : 0;
+        const across = part.rotation % 180 === 0;
+        const eye = stage.project({
+          x: pin.x + (across ? Math.sign(part.x - pin.x) * shift : 0),
+          y: pin.y,
+          z: pin.z + (across ? 0 : Math.sign(part.z - pin.z) * shift),
+        });
+        lens.current!.dataset.lens = `${eye.x},${eye.y},2`;
         const w = tag.current!.offsetWidth;
         const ty = showLens ? (below ? cy + LENS / 2 + 10 : cy - LENS / 2 - tag.current!.offsetHeight - 10) : target.y - 44;
         tag.current!.style.transform = `translate(${Math.min(Math.max(cx - w / 2, 8), size.width - w - 8)}px, ${ty}px)`;

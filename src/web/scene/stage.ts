@@ -4,7 +4,7 @@ import { defOf, holesUnder, overlapping, snap, terminalPoint, baseHeight, type K
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
 import { buildMat, studioEnvironment } from './mat.js';
-import { LIGHT, holoFill, setScan } from './materials.js';
+import { FONT, LIGHT, holoFill, setScan } from './materials.js';
 import { buildPart } from './parts.js';
 import { WireView, wireCurve } from './wires.js';
 
@@ -44,6 +44,10 @@ export class Stage {
   private viewSeq = -1;
   /** The user moved the camera, so it stays where they left it. */
   private steered = false;
+  /** Share of the full resolution. Drops by itself when the machine cannot keep up. */
+  private quality = 1;
+  private slow = { frames: 0, total: 0, last: 0 };
+  adaptive = true;
   private crowd = '';
   private flight?: { from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3]; t: number };
   private clock = new THREE.Clock();
@@ -112,10 +116,11 @@ export class Stage {
   }
 
   resize(width: number, height: number, inset: Stage['inset']): void {
+    const moved = width !== this.width || height !== this.height;
     this.width = width;
     this.height = height;
     this.inset = inset;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, 2) * this.quality;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
     this.glass.resize(width, height, ratio);
@@ -123,7 +128,7 @@ export class Stage {
     // Centre the scene in the part of the screen the panels leave free.
     this.camera.setViewOffset(width, height, (inset.right - inset.left) / 2, (inset.bottom - inset.top) / 2, width, height);
     this.camera.updateProjectionMatrix();
-    if (this.ws && !this.steered) this.goTo(this.ws, true);
+    if (this.ws && !this.steered && moved) this.goTo(this.ws, true);
     this.wake();
   }
 
@@ -510,7 +515,24 @@ export class Stage {
     if (performance.now() > this.awakeUntil && !pointing && !this.flight) return;
     this.step(dt);
     this.draw();
+    if (this.adaptive) this.watchSpeed();
   };
+
+  /** Consecutive frames only: a pause between two animations says nothing about speed. */
+  private watchSpeed(): void {
+    const now = performance.now();
+    const gap = now - this.slow.last;
+    this.slow.last = now;
+    if (gap > 250 || document.hidden) return;
+    this.slow.frames++;
+    this.slow.total += gap;
+    if (this.slow.frames < 45) return;
+    const average = this.slow.total / this.slow.frames;
+    this.slow.frames = this.slow.total = 0;
+    if (average < 27 || this.quality <= 0.5) return;
+    this.quality = Math.max(0.5, this.quality * 0.8);
+    this.resize(this.width, this.height, this.inset);
+  }
 
   private step(dt: number): void {
     this.time += dt;
@@ -568,10 +590,31 @@ export class Stage {
     this.glass.render(this.scene, this.camera, this.panels());
   }
 
-  /** PNG of what is on screen, glass included. */
+  /** PNG of the scene from the user's camera, without the panels and with a label on each pointer. */
   capture(): string {
+    this.on.onFrame();
+    this.glass.render(this.scene, this.camera, []);
+    const picture = document.createElement('canvas');
+    picture.width = this.width;
+    picture.height = this.height;
+    const g = picture.getContext('2d')!;
+    g.drawImage(this.canvas, 0, 0, this.width, this.height);
     this.draw();
-    return this.canvas.toDataURL('image/png').split(',')[1]!;
+    g.font = `600 15px ${FONT}`;
+    g.textBaseline = 'middle';
+    for (const pointer of this.ws?.pointers ?? []) {
+      const p = this.projectTerminal(pointer.terminal);
+      if (!p) continue;
+      const text = `${pointer.terminal}${pointer.message ? `: ${pointer.message}` : ''}`;
+      const w = g.measureText(text).width + 20;
+      const x = Math.min(Math.max(p.x - w / 2, 4), this.width - w - 4);
+      g.fillStyle = 'rgba(4, 14, 17, 0.88)';
+      g.fillRect(x, p.y - 58, w, 28);
+      g.fillRect(p.x - 1, p.y - 30, 2, 20);
+      g.fillStyle = '#eaf6f5';
+      g.fillText(text, x + 10, p.y - 43);
+    }
+    return picture.toDataURL('image/png').split(',')[1]!;
   }
 
   /** Jump past every animation. Used by the screenshot tests. */
