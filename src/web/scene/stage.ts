@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
+import { fromMouseWheel, gestureOf } from './gestures.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
 import { buildMat, studioEnvironment } from './mat.js';
 import { FONT, LIGHT, holoFill, setScan } from './materials.js';
@@ -62,6 +63,7 @@ export class Stage {
   private width = 1;
   private height = 1;
   private inset = { left: 0, right: 0, top: 0, bottom: 0 };
+  private wheel = { at: 0, mouse: false };
   /** Last place the pointer was seen on the canvas. */
   private pointer?: { x: number; y: number };
   private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'place'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
@@ -102,13 +104,15 @@ export class Stage {
     this.scene.add(key, back, fill, under, this.mat, this.scan);
 
     this.controls = new OrbitControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 70, maxDistance: 620, zoomSpeed: 0.8, rotateSpeed: 0.75 });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 70, maxDistance: 620, zoomSpeed: 0.8, rotateSpeed: 0.75, zoomToCursor: true });
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     this.controls.addEventListener('start', () => {
       this.flight = undefined;
       this.steered = true;
     });
     this.controls.addEventListener('change', () => this.wake(400));
     this.bindInput();
+    this.bindGestures();
     this.frame = requestAnimationFrame(this.loop);
   }
 
@@ -334,6 +338,67 @@ export class Stage {
   /** What a click at x, y on the canvas would select. */
   pickAt(x: number, y: number, radius = 15): Selection | undefined {
     return this.ws ? pick(this.pickScene, x, y, radius) : undefined;
+  }
+
+  // --- camera by gesture -------------------------------------------------------------------------------------
+
+  private bindGestures(): void {
+    // Capture phase: a two finger swipe is taken here, a zoom goes on to OrbitControls.
+    this.canvas.addEventListener('wheel', (e) => {
+      // A gesture keeps what its first event said, so a fast swipe never turns into a zoom halfway.
+      if (e.timeStamp - this.wheel.at > 200) this.wheel.mouse = fromMouseWheel(e as WheelEvent & { wheelDeltaY?: number });
+      this.wheel.at = e.timeStamp;
+      const gesture = gestureOf(e, this.wheel.mouse);
+      if (gesture === 'zoom') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      this.swipe(e.deltaX * unit, e.deltaY * unit, gesture === 'pan');
+    }, { capture: true, passive: false });
+
+    // Safari sends a pinch as its own events instead of a wheel with Ctrl.
+    let scale = 1;
+    const pinch = (e: Event) => {
+      e.preventDefault();
+      const next = (e as Event & { scale: number }).scale;
+      if (e.type === 'gesturechange') {
+        const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(scale / next);
+        offset.clampLength(this.controls.minDistance, this.controls.maxDistance);
+        this.camera.position.copy(this.controls.target).add(offset);
+        this.moved();
+      }
+      scale = next;
+    };
+    this.canvas.addEventListener('gesturestart', pinch);
+    this.canvas.addEventListener('gesturechange', pinch);
+  }
+
+  /** Scroll distances in pixels. Both orbit and pan move as if the scene were dragged by the fingers. */
+  private swipe(dx: number, dy: number, pan: boolean): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    if (pan) {
+      const perPixel = (2 * offset.length() * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.height;
+      const move = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(dx * perPixel)
+        .addScaledVector(new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1), -dy * perPixel);
+      this.camera.position.add(move);
+      this.controls.target.add(move);
+    } else {
+      const around = new THREE.Spherical().setFromVector3(offset);
+      const perPixel = (2 * Math.PI * this.controls.rotateSpeed) / this.height;
+      around.theta += dx * perPixel;
+      around.phi = THREE.MathUtils.clamp(around.phi + dy * perPixel, 0.001, Math.PI - 0.001);
+      this.camera.position.setFromSpherical(around).add(this.controls.target);
+    }
+    this.moved();
+  }
+
+  /** The person moved the camera: any flight stops and it stays where they left it. */
+  private moved(): void {
+    this.flight = undefined;
+    this.steered = true;
+    this.controls.update();
+    if (this.placing && this.pointer) this.movePlacing(this.pointer.x, this.pointer.y);
+    this.wake(400);
   }
 
   // --- placing -----------------------------------------------------------------------------------------------

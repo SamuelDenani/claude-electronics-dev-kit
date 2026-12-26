@@ -5,7 +5,7 @@ import { LocalClient } from '../client/local.js';
 import { Stage, type Placing, type Selection, type StageMode } from '../scene/stage.js';
 import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
-import { CircuitIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
+import { CircuitIcon, CloseIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
 
@@ -15,6 +15,15 @@ const MENU = [
   { id: 'circuits', name: 'Circuitos', icon: <CircuitIcon />, kinds: [] },
   { id: 'boards', name: 'Placas', icon: PART_ICONS['nodemcu-v3'], kinds: ['nodemcu-v3'] },
 ];
+const GESTURES = [
+  ['Girar', 'Dois dedos, ou arraste o fundo'],
+  ['Deslocar', 'Shift e dois dedos, ou botão direito'],
+  ['Zoom', 'Pinça, ou roda do mouse'],
+  ['Mover peça', 'Arraste a peça'],
+  ['Puxar fio', 'Arraste de um pino até outro'],
+  ['Apagar', 'Clique e tecle Delete'],
+];
+const LEGEND = 'claude-electronics-dev-kit:controls';
 const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 
 /** Free area of the canvas, in CSS pixels, measured from where the panels sit. */
@@ -64,6 +73,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const [playing, setPlaying] = useState<AbortController>();
   const [menu, setMenu] = useState<string>();
   const [placing, setPlacing] = useState<Placing>();
+  const [legend, setLegend] = useState(() => { try { return localStorage.getItem(LEGEND) !== 'hidden'; } catch { return true; } });
+  const showLegend = (show: boolean) => {
+    setLegend(show);
+    try { localStorage.setItem(LEGEND, show ? 'shown' : 'hidden'); } catch { /* private window */ }
+  };
 
   const run = useCallback((tool: string, input?: unknown) => {
     client.call(tool, input).then(
@@ -167,7 +181,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   return (
     <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}
       onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.tray')) setMenu(undefined); }}>
-      <canvas ref={canvas} aria-label="Bancada em 3D. Arraste para girar, role para aproximar." />
+      <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, Shift e dois dedos deslocam, pinça aproxima." />
       <Overlay ws={ws} hover={hover} handle={overlay} />
 
       <div className="top">
@@ -182,6 +196,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
             {VIEWS.map(([id, text]) => <button key={id} aria-pressed={view === id} onClick={() => run('set_view', { view: id })}>{text}</button>)}
           </div>
           <button className="toggle" aria-pressed={ws.hologram > 0.5} onClick={() => run('set_hologram', { amount: ws.hologram > 0.5 ? 0 : 1 })}>Holograma</button>
+          <button className="controls-toggle" aria-pressed={legend} onClick={() => showLegend(!legend)}>Controles</button>
           <span className="pair">
             <button className="icon" disabled={!snapshot.canUndo} onClick={() => run('undo')} aria-label="Desfazer" title="Desfazer"><UndoIcon /></button>
             <button className="icon" disabled={!snapshot.canRedo} onClick={() => run('redo')} aria-label="Refazer" title="Refazer"><RedoIcon /></button>
@@ -238,6 +253,12 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         )}
         {error && <p className="error" role="alert" data-glass="callout">{error}</p>}
         {help && <ConnectHelp close={() => setHelp(false)} />}
+        {legend && !help && !placing && (
+          <div className="legend" data-glass="bar" role="note" aria-label="Controles">
+            <dl>{GESTURES.map(([what, how]) => <div key={what}><dt>{what}</dt><dd>{how}</dd></div>)}</dl>
+            <button className="icon" onClick={() => showLegend(false)} aria-label="Fechar os controles"><CloseIcon /></button>
+          </div>
+        )}
       </div>
     </div>
   );
