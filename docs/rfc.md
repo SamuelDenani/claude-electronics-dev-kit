@@ -101,7 +101,7 @@ Se a máquina não acompanhar, a resolução da cena cai sozinha.
 
 - Os fios encostam nos pinos por cima. Na placa real, com os pinos para baixo, o jumper entra por baixo ou na protoboard.
 - A protoboard simplificada tem 30 linhas e trilhas laterais contínuas. Algumas reais têm a trilha partida no meio.
-- O módulo relé e a fonte são desenhos típicos, não cópias das suas peças.
+- O módulo relé segue a foto do seu (7 pinos), mas a ordem dos parafusos não foi conferida. A fonte é um desenho típico, não uma cópia da sua.
 - A checagem conhece erros comuns. Ela não calcula corrente nem tensão.
 - Uma peça nova pode herdar o id de uma que saiu (`led1`). Aí uma nota antiga sobre a primeira passa a apontar para a segunda.
 

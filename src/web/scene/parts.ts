@@ -151,26 +151,45 @@ function buildMotor(): THREE.Group {
 
 function buildRelay(): THREE.Group {
   const b = new PartBuilder();
-  b.box(39, 1.6, 50, solid(0x10171a, 0.42, 0, { clearcoat: 0.5 }), 0, 3, 0, 0.5);
+  b.box(39, 1.6, 50, solid(0x0c0d0f, 0.42, 0, { clearcoat: 0.5 }), 0, 3, 0, 0.5);
   for (const x of [-17, 17]) for (const z of [-22.6, 22.6]) b.cylinder(1.6, 3, steel(), x, 0, z, 'y', 6);
+  const printed = canvasTexture(13 * 40, 14 * 40, (g) => {
+    g.scale(40, 40);
+    g.fillStyle = '#e9f2ff';
+    ['TONGLING', 'JQC-3FF-S-Z', '5 VDC', '10 A 250 VAC'].forEach((line, i) => write(g, line, 6.5, 2.2 + i * 3.2, 1.7, { weight: 700 }));
+  });
   for (const x of [-9.8, 9.8]) {
     b.box(15.4, 15.2, 19, solid(0x2470c9, 0.38, 0, { clearcoat: 0.35 }), x, 4.6, -5, 0.5);
-    b.decal(13, 9, label('5 V', 13, 9, '#e9f2ff', 0.42), x, 19.86, -5);
+    b.decal(13, 14, printed, x, 19.86, -5);
   }
   for (const x of [-10, 10]) {
-    b.box(15.6, 9, 7.6, solid(0x2d8f5b, 0.5), x, 4.6, -20.8, 0.3);
+    b.box(15.6, 9, 7.6, solid(0x1d5fae, 0.45), x, 4.6, -20.8, 0.3);
     for (const dx of [-5, 0, 5]) b.cylinder(1.8, 0.5, steel(), x + dx, 13.4, -20.8, 'y', 24);
   }
-  b.box(10.4, 2.5, 2.5, blackPlastic(), 0, 4.6, 22.5);
-  for (const t of CATALOG['relay-2ch']!.terminals.slice(0, 4)) b.box(0.64, 7, 0.64, gold(), t.x, 5, t.z);
+  // One housing for the group of 3 and one for the group of 4.
+  b.box(7.8, 2.5, 2.5, blackPlastic(), -6.35, 4.6, 22.5);
+  b.box(10.3, 2.5, 2.5, blackPlastic(), 5.08, 4.6, 22.5);
+  const pins = CATALOG['relay-2ch']!.terminals.filter((t) => t.z > 0);
+  for (const t of pins) b.box(0.64, 7, 0.64, gold(), t.x, 5, t.z);
   const text = canvasTexture(39 * 32, 50 * 32, (g) => {
     g.scale(32, 32);
     g.translate(19.5, 25);
+    for (const x of [-16.3, 16.3]) {
+      g.fillStyle = '#c9ccc8';
+      g.beginPath();
+      g.arc(x, 21.8, 2.1, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#05070a';
+      g.beginPath();
+      g.arc(x, 21.8, 1.4, 0, Math.PI * 2);
+      g.fill();
+    }
     g.fillStyle = '#eef1ee';
     for (const t of CATALOG['relay-2ch']!.terminals) {
       if (t.z > 0) write(g, t.label, t.x, 20.6, 1.7, { align: 'left', weight: 700, angle: -Math.PI / 2 });
       else write(g, t.label.replace(/\d/, ''), t.x, -15.9, 1.6, { weight: 700 });
     }
+    for (const x of [-3, 3]) write(g, '817C', x, 7.9, 1.5, { weight: 700 });
   });
   b.decal(39, 50, text, 0, 4.63, 0, { ghost: true });
   for (const x of [-9.8, 9.8]) b.box(1.6, 0.8, 0.9, solid(0xff5a4d, 0.3, 0, { emissive: 0xff2a1a, emissiveIntensity: 0.25 }), x, 4.6, 9);

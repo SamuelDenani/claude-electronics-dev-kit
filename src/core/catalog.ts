@@ -126,6 +126,14 @@ const screw = (id: string, x: number, z: number, y: number, role: PinRole, detai
   id, label: id, x, z, y, role, detail,
 });
 
+const relayPin = (id: string, label: string, x: number, role: PinRole, detail: string): TerminalDef => ({
+  id, label, x, z: 22.5, y: 8, role, detail, status: 'seen',
+});
+const relayScrew = (id: string, x: number, detail: string): TerminalDef => ({
+  ...screw(id, x, -21, 11, 'passive', `${detail}. Ordem não conferida: o rótulo não aparece na foto`),
+  status: 'source',
+});
+
 const DEFINITIONS: PartDef[] = [
   {
     kind: 'nodemcu-v3',
@@ -211,21 +219,27 @@ const DEFINITIONS: PartDef[] = [
     name: 'Módulo relé de 2 canais',
     short: 'Relé 2 canais',
     size: { w: 39, d: 50, h: 19 },
+    // Ids without a suffix are the ones benches saved before the 3-pin header already use.
     terminals: [
-      screw('GND', -3.81, 22.5, 8, 'gnd', 'Terra do lado do controle'),
-      screw('IN1', -1.27, 22.5, 8, 'passive', 'Aciona o relé 1'),
-      screw('IN2', 1.27, 22.5, 8, 'passive', 'Aciona o relé 2'),
-      screw('VCC', 3.81, 22.5, 8, 'passive', 'Alimentação do módulo, em geral 5 V'),
-      screw('NO1', -15, -21, 11, 'passive', 'Relé 1: fecha quando aciona'),
-      screw('COM1', -10, -21, 11, 'passive', 'Relé 1: comum'),
-      screw('NC1', -5, -21, 11, 'passive', 'Relé 1: aberto quando aciona'),
-      screw('NO2', 5, -21, 11, 'passive', 'Relé 2: fecha quando aciona'),
-      screw('COM2', 10, -21, 11, 'passive', 'Relé 2: comum'),
-      screw('NC2', 15, -21, 11, 'passive', 'Relé 2: aberto quando aciona'),
+      relayPin('JD-VCC', 'JD-VCC', -8.89, 'passive', 'Alimentação das bobinas, 5 V. Grupo de 3 pinos'),
+      relayPin('VCC_2', 'VCC', -6.35, 'passive', 'VCC do grupo de 3, o mesmo do grupo de 4'),
+      relayPin('GND_2', 'GND', -3.81, 'gnd', 'Terra, grupo de 3 pinos'),
+      relayPin('GND', 'GND', 1.27, 'gnd', 'Terra, grupo de 4 pinos'),
+      relayPin('IN1', 'IN1', 3.81, 'passive', 'Aciona o relé 1 em nível baixo (LOW)'),
+      relayPin('IN2', 'IN2', 6.35, 'passive', 'Aciona o relé 2 em nível baixo (LOW)'),
+      relayPin('VCC', 'VCC', 8.89, 'passive', 'Alimentação dos optoacopladores, grupo de 4 pinos. Na ESP8266 vai no 3V'),
+      relayScrew('NO1', -15, 'Relé 1: fecha quando aciona'),
+      relayScrew('COM1', -10, 'Relé 1: comum'),
+      relayScrew('NC1', -5, 'Relé 1: aberto quando aciona'),
+      relayScrew('NO2', 5, 'Relé 2: fecha quando aciona'),
+      relayScrew('COM2', 10, 'Relé 2: comum'),
+      relayScrew('NC2', 15, 'Relé 2: aberto quando aciona'),
     ],
-    internalNets: [],
+    // Usual wiring of this module: both headers share VCC and GND. JD-VCC only meets VCC through a jumper.
+    internalNets: [['GND', 'GND_2'], ['VCC', 'VCC_2']],
     mountable: false,
-    confidence: 'Ordem dos bornes típica deste módulo. Leia os rótulos do seu antes de ligar.',
+    confidence:
+      'Pinos lidos numa foto. A ordem dos parafusos (COM, NA, NF) não foi conferida, e a ligação interna entre os dois VCC e os dois GND é a usual deste módulo.',
   },
   {
     kind: 'pc-psu',

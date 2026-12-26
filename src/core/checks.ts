@@ -89,12 +89,19 @@ export function checkCircuit(ws: Workspace): Finding[] {
       }
     }
     if (part.kind === 'relay-2ch') {
-      const vcc = withRole(net('VCC'), ['3v3', '5v', '12v']);
-      if (vcc.some((ref) => index.get(ref)!.terminal.role === '12v')) {
-        add('relay-overvoltage', 'danger', `${part.label} com 12 V no VCC. Este módulo costuma ser de 5 V.`, [`${part.id}.VCC`]);
+      // The coils run from JD-VCC. VCC only feeds the optocouplers, where 3.3 V is right.
+      const coil = withRole(net('JD-VCC'), ['3v3', '5v', '12v']).map((ref) => index.get(ref)!.terminal.role);
+      if (coil.includes('12v')) {
+        add('relay-overvoltage', 'danger', `${part.label} com 12 V no JD-VCC. A bobina é de 5 V.`, [`${part.id}.JD-VCC`]);
       }
-      if (vcc.some((ref) => index.get(ref)!.terminal.role === '3v3')) {
-        add('relay-undervoltage', 'warning', `${part.label} em 3,3 V. A bobina costuma ser de 5 V e pode não armar.`, [`${part.id}.VCC`]);
+      if (coil.includes('3v3')) {
+        add('relay-undervoltage', 'warning', `${part.label} com 3,3 V no JD-VCC. A bobina é de 5 V e pode não armar.`, [`${part.id}.JD-VCC`]);
+      }
+      if (has('VCC', ['12v'])) {
+        add('relay-overvoltage', 'danger', `${part.label} com 12 V no VCC. Este módulo é de 5 V.`, [`${part.id}.VCC`]);
+      }
+      if (net('JD-VCC') === net('VCC') && has('VCC', ['3v3'])) {
+        add('relay-jumper', 'danger', `${part.label} com JD-VCC ligado ao VCC, que está no 3V da placa. Isso joga 5 V no 3V. Tire essa ligação.`, [`${part.id}.JD-VCC`, `${part.id}.VCC`]);
       }
       const drivenByPin = ['IN1', 'IN2'].filter((id) => has(id, ['gpio']));
       const ground = withRole(net('GND'), ['gnd']);

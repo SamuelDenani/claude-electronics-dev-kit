@@ -62,7 +62,10 @@ describe('checks', () => {
     ['motor-on-board-supply', [add('dc-motor'), wire('board1.VU', 'motor1.M+')]],
     ['pot-wiper-short', [add('potentiometer'), wire('board1.3V_1', 'pot1.W'), wire('board1.G_1', 'pot1.2')]],
     ['no-common-ground', [add('relay-2ch'), wire('board1.D1', 'relay1.IN1')]],
-    ['relay-undervoltage', [add('relay-2ch'), wire('board1.3V_1', 'relay1.VCC')]],
+    ['relay-undervoltage', [add('relay-2ch'), wire('board1.3V_1', 'relay1.JD-VCC')]],
+    ['relay-overvoltage', [add('relay-2ch'), add('pc-psu'), wire('psu1.12V', 'relay1.JD-VCC')]],
+    ['relay-overvoltage', [add('relay-2ch'), add('pc-psu'), wire('psu1.12V', 'relay1.VCC')]],
+    ['relay-jumper', [add('relay-2ch'), wire('board1.3V_1', 'relay1.VCC'), wire('relay1.JD-VCC', 'relay1.VCC_2')]],
   ])('finds %s', async (rule, script) => {
     expect(rules(await bench(script))).toContain(rule);
   });
@@ -73,10 +76,47 @@ describe('checks', () => {
   it('accepts the motor behind the relay with its own supply', async () => {
     const engine = await bench([
       add('relay-2ch'), add('pc-psu'), add('dc-motor'),
-      wire('board1.VU', 'relay1.VCC'), wire('board1.G_1', 'relay1.GND'), wire('board1.D1', 'relay1.IN1'),
+      wire('board1.VU', 'relay1.JD-VCC'), wire('board1.G_1', 'relay1.GND'), wire('board1.D1', 'relay1.IN1'),
       wire('psu1.12V', 'relay1.COM1'), wire('relay1.NO1', 'motor1.M+'), wire('motor1.M-', 'psu1.GND'),
     ]);
     expect(rules(engine)).toEqual(['unverified-pins']);
+  });
+});
+
+describe('the 2-channel relay module', () => {
+  const pins = CATALOG['relay-2ch']!.terminals;
+  const add = { tool: 'add_part', input: { kind: 'relay-2ch' } };
+  const wire = (from: string, to: string) => ({ tool: 'connect', input: { from, to } });
+
+  it('has the 7 pins in the order of the real module', () => {
+    const header = pins.filter((p) => p.z > 0).sort((a, b) => a.x - b.x);
+    expect(header.map((p) => p.label)).toEqual(['JD-VCC', 'VCC', 'GND', 'GND', 'IN1', 'IN2', 'VCC']);
+    expect(header.map((p) => p.id)).toEqual(['JD-VCC', 'VCC_2', 'GND_2', 'GND', 'IN1', 'IN2', 'VCC']);
+    // The wider step is the space between the two groups.
+    const steps = header.slice(1).map((p, i) => Math.round((p.x - header[i]!.x) * 100) / 100);
+    expect(steps).toEqual([2.54, 2.54, 5.08, 2.54, 2.54, 2.54]);
+  });
+  it('marks the screw order as not checked', () => {
+    expect(pins.filter((p) => p.z < 0).map((p) => p.status)).toEqual(Array(6).fill('source'));
+  });
+  it('accepts 5 V on JD-VCC with VCC on the 3V of the board', async () => {
+    const engine = await bench([
+      add, wire('board1.VU', 'relay1.JD-VCC'), wire('board1.G_1', 'relay1.GND_2'), wire('board1.3V_1', 'relay1.VCC'),
+      wire('board1.D1', 'relay1.IN1'), wire('board1.D2', 'relay1.IN2'),
+    ]);
+    expect(rules(engine)).toEqual(['unverified-pins']);
+  });
+  it('keeps the usual jumper with everything on 5 V', async () => {
+    const engine = await bench([add, wire('board1.VU', 'relay1.JD-VCC'), wire('relay1.JD-VCC', 'relay1.VCC_2')]);
+    expect(rules(engine)).toEqual(['unverified-pins']);
+  });
+  it('opens a bench saved with the 4-pin module', async () => {
+    const old = (await bench([add])).workspace;
+    old.wires = Object.fromEntries(['GND', 'IN1', 'IN2', 'VCC', 'NO1', 'COM1', 'NC1', 'NO2', 'COM2', 'NC2'].map((id, i) => [
+      `w${i}`, { id: `w${i}`, from: `board1.D${i % 9}`, to: `relay1.${id}`, color: '#ffffff', by: 'human' as const },
+    ]));
+    for (const w of Object.values(old.wires)) expect(() => terminalPoint(old, w.to)).not.toThrow();
+    expect(() => checkCircuit(old)).not.toThrow();
   });
 });
 

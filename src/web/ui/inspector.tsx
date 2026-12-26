@@ -75,7 +75,7 @@ function Pin({ ws, id, select, run }: Props & { id: string }) {
           </ul>
         </section>
       )}
-      {onBoard && status && (
+      {status && (
         <section className={`status is-${status}`}>
           <h3>{status === 'verified' ? 'Conferido' : status === 'mismatch' ? 'Diferente' : 'Falta conferir'}</h3>
           <p>{STATUS[status]}</p>
