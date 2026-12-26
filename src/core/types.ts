@@ -93,6 +93,8 @@ export interface Workspace {
   view: { name: ViewName; target?: string; seq: number };
   /** 0 is solid, 1 is hologram. */
   hologram: number;
+  /** What happened and what the agent noted, oldest first. Undo leaves it alone. */
+  feed: KitEvent[];
 }
 
 export interface Finding {
@@ -107,6 +109,7 @@ export interface KitEvent {
   at: string;
   actor: Actor;
   tool: string;
+  /** May cite pins and parts as [text](ref). */
   summary: string;
   /** Terminals or parts the action touched, so the UI can follow it. */
   touched: string[];

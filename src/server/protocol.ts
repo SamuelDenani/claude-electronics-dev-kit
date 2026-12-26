@@ -2,7 +2,6 @@ import type { ToolResult, KitEvent, Workspace } from '../core/index.js';
 
 export interface WireState {
   ws: Workspace;
-  events: KitEvent[];
   last?: KitEvent;
   canUndo: boolean;
   canRedo: boolean;

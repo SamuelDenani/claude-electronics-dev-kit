@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { defOf, holesUnder, overlapping, snap, terminalPoint, baseHeight, type KitEvent, type Part, type Workspace } from '../../core/index.js';
+import { defOf, holesUnder, overlapping, snap, terminalPoint, baseHeight, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
 import { buildMat, studioEnvironment } from './mat.js';
@@ -197,18 +197,9 @@ export class Stage {
     }
 
     const wanted = new Set(ws.pointers.map((p) => p.id));
-    for (const [id, view] of this.pointers) if (!wanted.has(id)) view.closing = true;
-    for (const pointer of ws.pointers) {
-      let view = this.pointers.get(pointer.id);
-      if (!view) {
-        view = new PointerView(pointer.id, pointer.by);
-        this.pointers.set(pointer.id, view);
-        this.scene.add(view.group);
-      }
-      view.closing = false;
-      const p = terminalPoint(ws, pointer.terminal);
-      view.group.position.set(p.x, p.y, p.z);
-    }
+    // The feed's own light stays until the mouse leaves, unless what it shines on is gone.
+    for (const [id, view] of this.pointers) if (!wanted.has(id) && !(id.startsWith('preview:') && this.spot(id.split(':')[2]!))) view.closing = true;
+    for (const pointer of ws.pointers) this.shine(pointer.id, pointer.by, terminalPoint(ws, pointer.terminal));
 
     const crowd = Object.values(ws.parts).map((p) => `${p.id}:${p.x},${p.z}`).join() + (ws.pointers.length > 2);
     if (ws.view.seq !== this.viewSeq) {
@@ -218,6 +209,33 @@ export class Stage {
     this.crowd = crowd;
     if (this.selection && !this.exists(this.selection)) this.on.onSelect(undefined);
     this.wake(2600);
+  }
+
+  private shine(id: string, by: Actor, at: { x: number; y: number; z: number }): void {
+    let view = this.pointers.get(id);
+    if (!view) {
+      view = new PointerView(id, by);
+      this.pointers.set(id, view);
+      this.scene.add(view.group);
+    }
+    view.closing = false;
+    view.group.position.set(at.x, at.y, at.z);
+  }
+
+  /** Where a terminal is, or the top of a part. */
+  private spot(ref: string): { x: number; y: number; z: number } | undefined {
+    const part = this.ws?.parts[ref.split('.')[0]!];
+    if (!part) return undefined;
+    return ref.includes('.') ? terminalPoint(this.ws!, ref) : { x: part.x, y: baseHeight(this.ws!, part) + defOf(part).size.h, z: part.z };
+  }
+
+  /** Lights a pin or part named in the feed, on this screen only. */
+  highlight(ref?: string, by: Actor = 'agent'): void {
+    for (const [id, view] of this.pointers) if (id.startsWith('preview:')) view.closing = true;
+    const at = ref ? this.spot(ref) : undefined;
+    if (at) this.shine(`preview:${by}:${ref}`, by, at);
+    this.setHover(at && ref!.includes('.') ? ref : undefined, false);
+    this.wake();
   }
 
   private exists(s: Selection): boolean {

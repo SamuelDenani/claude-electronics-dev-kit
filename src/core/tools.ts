@@ -4,6 +4,7 @@ import { checkCircuit, pinStatusOf } from './checks.js';
 import {
   ToolError, defOf, findTerminal, freeSpot, holesUnder, occupiedHoles, overlapping, positionForHole, snap, terminalPoint,
 } from './geometry.js';
+import { checkRefs, link } from './refs.js';
 import { buildNets, terminalIndex } from './nets.js';
 import type { Actor, Part, PinRole, Workspace } from './types.js';
 
@@ -58,12 +59,13 @@ const nextId = (prefix: string, taken: Record<string, unknown>) => {
   return `${prefix}${n}`;
 };
 
-const labelOf = (ws: Workspace, ref: string) => findTerminal(ws, ref).terminal.label;
 const placeOf = (ws: Workspace, ref: string) => {
   const { part, terminal } = findTerminal(ws, ref);
   if (part.kind === 'nodemcu-v3') return terminal.label;
   return part.kind === 'breadboard-400' ? `furo ${terminal.label}` : `${terminal.label} (${part.label})`;
 };
+const pinLink = (ws: Workspace, ref: string) => link(ref, placeOf(ws, ref));
+const partLink = (part: Part) => link(part.id, part.label);
 
 function pinInfo(ws: Workspace, ref: string) {
   const { part, terminal } = findTerminal(ws, ref);
@@ -133,6 +135,7 @@ export const TOOLS: Tool[] = [
           sketches: Object.values(ws.sketches),
           pinStatus: ws.pinStatus,
           view: ws.view.name,
+          notes: ws.feed.filter((e) => e.tool === 'add_note').slice(-20).map((e) => e.summary),
         },
       };
     },
@@ -162,7 +165,7 @@ export const TOOLS: Tool[] = [
       if (!part) throw new ToolError(`There is no part "${id}". Parts: ${Object.keys(ws.parts).join(', ')}.`);
       const def = defOf(part);
       return {
-        summary: `Consultou os pinos de ${part.label}`,
+        summary: `Consultou os pinos de ${partLink(part)}`,
         touched: [id],
         data: {
           id, name: def.name, confidence: def.confidence, sources: def.sources,
@@ -197,7 +200,7 @@ export const TOOLS: Tool[] = [
       };
       place(ws, part, input);
       ws.parts[id] = part;
-      return { summary: `Pôs ${part.label} na bancada`, touched: [id], data: part };
+      return { summary: `Pôs ${partLink(part)} na bancada`, touched: [id], data: part };
     },
   }),
   tool({
@@ -225,7 +228,7 @@ export const TOOLS: Tool[] = [
         rider.x += part.x - before.x;
         rider.z += part.z - before.z;
       }
-      return { summary: part.mount ? `Encaixou ${part.label} na protoboard` : `Moveu ${part.label}`, touched: [part.id], data: part };
+      return { summary: part.mount ? `Encaixou ${partLink(part)} na protoboard` : `Moveu ${partLink(part)}`, touched: [part.id], data: part };
     },
   }),
   tool({
@@ -279,7 +282,7 @@ export const TOOLS: Tool[] = [
       };
       const findings = checkCircuit(ws).filter((f) => f.severity !== 'info');
       return {
-        summary: `Ligou ${placeOf(ws, from)} com ${placeOf(ws, to)}`,
+        summary: `Ligou ${pinLink(ws, from)} com ${pinLink(ws, to)}`,
         touched: [from, to],
         data: { wire: ws.wires[id], findings },
       };
@@ -295,7 +298,7 @@ export const TOOLS: Tool[] = [
       const wire = ws.wires[id];
       if (!wire) throw new ToolError(`There is no wire "${id}". Wires: ${Object.keys(ws.wires).join(', ') || 'none'}.`);
       delete ws.wires[id];
-      return { summary: `Tirou o fio entre ${placeOf(ws, wire.from)} e ${placeOf(ws, wire.to)}`, touched: [wire.from, wire.to] };
+      return { summary: `Tirou o fio entre ${pinLink(ws, wire.from)} e ${pinLink(ws, wire.to)}`, touched: [wire.from, wire.to] };
     },
   }),
   tool({
@@ -315,7 +318,7 @@ export const TOOLS: Tool[] = [
       ws.pointers = [...kept, ...added];
       if (focus) ws.view = { name: 'focus', target: targets[0]!.terminal, seq: ws.view.seq + 1 };
       return {
-        summary: `Apontou ${targets.map((t) => placeOf(ws, t.terminal)).join(', ')}`,
+        summary: `Apontou ${targets.map((t) => pinLink(ws, t.terminal)).join(', ')}`,
         touched: [...refs],
         data: { pins: targets.map((t) => pinInfo(ws, t.terminal)) },
       };
@@ -343,7 +346,7 @@ export const TOOLS: Tool[] = [
       const ends = net.filter((ref) => index.get(ref)!.terminal.role !== 'hole');
       const shown = [...new Set([terminal, ...ends])].slice(0, 12);
       ws.pointers = shown.map((ref) => ({ id: `${actor}:${ref}`, terminal: ref, by: actor }));
-      return { summary: `Seguiu a ligação de ${placeOf(ws, terminal)}`, touched: shown, data: { terminals: ends, holes: net.length - ends.length } };
+      return { summary: `Seguiu a ligação de ${pinLink(ws, terminal)}`, touched: shown, data: { terminals: ends, holes: net.length - ends.length } };
     },
   }),
   tool({
@@ -376,6 +379,13 @@ export const TOOLS: Tool[] = [
       else ws.sketches = {};
       return { summary: sketch ? 'Apagou um desenho' : 'Apagou os desenhos' };
     },
+  }),
+  tool({
+    name: 'add_note',
+    title: 'Anotar',
+    description: 'Leave a note on the feed both of you read, saved with the bench. Use it for what is worth remembering, for example why A0 is an analog input and takes nothing digital. Write in the language the user speaks, short. Cite every pin, hole or part as a link inside the sentence, [text](ref): "[A0](board1.A0) é analógica", "o meio do [potenciômetro](pot1)", "o [furo j12](bb1.j12)". A link to something that is not on the bench is refused.',
+    input: z.object({ text: z.string().trim().min(1).max(600) }),
+    run: ({ ws }, { text }) => ({ summary: text, touched: checkRefs(ws, text) }),
   }),
   tool({
     name: 'check_circuit',
@@ -411,7 +421,7 @@ export const TOOLS: Tool[] = [
       }
       ws.pinStatus[terminal] = { status, note, by: actor };
       const words = { source: 'voltou para não conferido', seen: 'foi visto em foto', verified: 'foi conferido na placa', mismatch: 'é diferente na placa' };
-      return { summary: `${labelOf(ws, terminal)} ${words[status]}`, touched: [terminal], data: pinInfo(ws, terminal) };
+      return { summary: `${link(terminal, findTerminal(ws, terminal).terminal.label)} ${words[status]}`, touched: [terminal], data: pinInfo(ws, terminal) };
     },
   }),
   tool({

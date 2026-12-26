@@ -36,7 +36,7 @@ export class LocalClient implements KitClient {
   private publish(): void {
     const { engine } = this;
     this.snapshot = {
-      ws: engine.workspace, events: [...engine.events], last: engine.events.at(-1),
+      ws: engine.workspace, last: engine.last,
       canUndo: engine.canUndo, canRedo: engine.canRedo, mode: 'demo', link: 'open',
     };
     try {

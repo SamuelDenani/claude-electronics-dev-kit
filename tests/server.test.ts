@@ -86,6 +86,31 @@ describe('MCP', () => {
   });
 });
 
+describe('notes', () => {
+  it('reach the open screen live, and a wrong pin comes back as an error', async () => {
+    const ui = await openUi();
+    const refused = await use('add_note', { text: 'Ligue no [D9](board1.D9)' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('has no terminal "D9"');
+    await use('add_note', { text: '[A0](board1.A0) é analógica' });
+    const seen = await ui.until((m): m is Extract<ServerMessage, { type: 'state' }> => m.type === 'state' && m.state.ws.feed.length > 0);
+    expect(seen.state.ws.feed).toHaveLength(1);
+    expect(seen.state.ws.feed[0]).toMatchObject({ actor: 'agent', tool: 'add_note', summary: '[A0](board1.A0) é analógica' });
+    ui.socket.close();
+  });
+
+  it('survive a restart of the server', async () => {
+    const store = new WorkspaceStore(await mkdtemp(join(tmpdir(), 'kit-')));
+    const first = createKitServer(emptyWorkspace(), { onChange: (ws) => void store.save(ws) });
+    await first.engine.call('add_note', { text: 'Fica: [A0](board1.A0)' }, 'agent');
+    await store.save(first.engine.workspace);
+    const again = createKitServer((await store.load())!);
+    expect(again.engine.workspace.feed.map((e) => e.summary)).toEqual(['Fica: [A0](board1.A0)']);
+    await again.engine.call('add_note', { text: 'Depois' }, 'agent');
+    expect(again.engine.workspace.feed.map((e) => e.seq)).toEqual([1, 2]);
+  });
+});
+
 describe('access', () => {
   it('turns away other websites and other hosts', async () => {
     await expect(openUi('https://evil.example')).rejects.toThrow();

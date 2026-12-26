@@ -1,39 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CATALOG, POTENTIOMETER_SCRIPT, TOOL_BY_NAME, type KitEvent } from '../../core/index.js';
+import { CATALOG, POTENTIOMETER_SCRIPT, type Actor } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
 import { LocalClient } from '../client/local.js';
 import { Stage, type Selection, type StageMode } from '../scene/stage.js';
+import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
-import { Mark, PART_ICONS, PenIcon, RedoIcon, UndoIcon } from './icons.js';
+import { Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
 
 const TRAY = ['breadboard-400', 'potentiometer', 'resistor', 'led', 'ldr', 'relay-2ch', 'dc-motor', 'pc-psu', 'nodemcu-v3'];
 const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 
-/** Free area of the canvas, in CSS pixels, once the panels have taken theirs. */
-function insets(width: number) {
-  if (width < 760) return { left: 0, right: 0, top: 118, bottom: 236 };
-  if (width < 1120) return { left: 0, right: 320, top: 84, bottom: 104 };
-  return { left: 292, right: 344, top: 76, bottom: 112 };
-}
-
-function Activity({ events }: { events: KitEvent[] }) {
-  const shown = events.filter((e) => !TOOL_BY_NAME.get(e.tool)?.readOnly || e.tool === 'check_circuit' || e.tool === 'capture_view').slice(-9).reverse();
-  return (
-    <aside className="activity" data-glass="panel" aria-label="O que aconteceu">
-      <h2>Quem fez o quê</h2>
-      <ol>
-        {shown.map((e, i) => (
-          <li key={e.seq} className={`by-${e.actor}`}>
-            {shown[i - 1]?.actor !== e.actor && <b>{e.actor === 'agent' ? 'Claude' : 'Você'}</b>}
-            <span>{e.summary}</span>
-          </li>
-        ))}
-        {!shown.length && <li><span>Nada ainda.</span></li>}
-      </ol>
-    </aside>
-  );
+/** Free area of the canvas, in CSS pixels, measured from where the panels sit. */
+function insets(root: HTMLElement) {
+  const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = root;
+  const [top, dock] = [box('.top'), box('.dock')];
+  // On a phone the tray lies along the bottom and the panels stack above it.
+  if (dock.width > dock.height) return { left: 0, right: 0, top: top.bottom + 8, bottom: height - dock.top + Math.min(height * 0.18, 150) };
+  return { left: dock.right + 8, right: width - box('.side').left + 8, top: top.bottom + 4, bottom: 24 };
 }
 
 function ConnectHelp({ close }: { close(): void }) {
@@ -59,12 +45,12 @@ export function App({ client }: { client: KitClient }) {
 }
 
 function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) {
-  const { ws, events, last } = snapshot;
+  const { ws, last } = snapshot;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage>(null);
   const overlay = useRef<OverlayHandle>(null);
-  const size = useRef({ width: 1, height: 1, ...insets(1) });
+  const size = useRef({ width: 1, height: 1, left: 0, right: 0, top: 0, bottom: 0 });
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState<string>();
   const [mode, setMode] = useState<StageMode>('select');
@@ -84,6 +70,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     stage.current!.wake();
   }, []);
 
+  const highlight = useCallback((ref?: string, by?: Actor) => stage.current?.highlight(ref, by), []);
+
   useLayoutEffect(() => {
     const s = new Stage(canvas.current!, () => readPanels(root.current!), {
       onHover: setHover,
@@ -99,9 +87,13 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       Object.assign(window, { __stage: s, __client: client });
     }
     const fit = () => {
-      const { clientWidth: width, clientHeight: height } = root.current!;
-      size.current = { width, height, ...insets(width) };
-      s.resize(width, height, insets(width));
+      const el = root.current!;
+      const { clientWidth: width, clientHeight: height } = el;
+      const free = insets(el);
+      size.current = { width, height, ...free };
+      el.style.setProperty('--free-left', `${free.left}px`);
+      el.style.setProperty('--free-right', `${free.right}px`);
+      s.resize(width, height, free);
     };
     const observer = new ResizeObserver(fit);
     observer.observe(root.current!);
@@ -150,52 +142,57 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   };
 
   const view = ws.view.name === 'focus' ? undefined : ws.view.name;
-  const latest = events.at(-1);
   return (
-    <div className={`bench mode-${mode}`} ref={root}>
+    <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Arraste para girar, role para aproximar." />
       <Overlay ws={ws} hover={hover} handle={overlay} />
 
-      <header className="brand" data-glass="bar">
-        <Mark />
-        <h1>Bancada</h1>
-        <p className={`link is-${snapshot.link}`}>{snapshot.mode === 'demo' ? 'Demo, sem servidor' : snapshot.link === 'open' ? 'Servidor ligado' : 'Reconectando'}</p>
-      </header>
+      <div className="top">
+        <header className="brand" data-glass="bar">
+          <Mark />
+          <h1>Bancada</h1>
+          <p className={`link is-${snapshot.link}`}>{snapshot.mode === 'demo' ? 'Demo, sem servidor' : snapshot.link === 'open' ? 'Servidor ligado' : 'Reconectando'}</p>
+        </header>
 
-      <nav className="views" data-glass="bar" aria-label="Vista">
-        <div className="segments">
-          {VIEWS.map(([id, text]) => <button key={id} aria-pressed={view === id} onClick={() => run('set_view', { view: id })}>{text}</button>)}
-        </div>
-        <button className="toggle" aria-pressed={ws.hologram > 0.5} onClick={() => run('set_hologram', { amount: ws.hologram > 0.5 ? 0 : 1 })}>Holograma</button>
-        <span className="pair">
-          <button className="icon" disabled={!snapshot.canUndo} onClick={() => run('undo')} aria-label="Desfazer"><UndoIcon /></button>
-          <button className="icon" disabled={!snapshot.canRedo} onClick={() => run('redo')} aria-label="Refazer"><RedoIcon /></button>
-        </span>
-      </nav>
+        <nav className="views" data-glass="bar" aria-label="Vista">
+          <div className="segments">
+            {VIEWS.map(([id, text]) => <button key={id} aria-pressed={view === id} onClick={() => run('set_view', { view: id })}>{text}</button>)}
+          </div>
+          <button className="toggle" aria-pressed={ws.hologram > 0.5} onClick={() => run('set_hologram', { amount: ws.hologram > 0.5 ? 0 : 1 })}>Holograma</button>
+          <span className="pair">
+            <button className="icon" disabled={!snapshot.canUndo} onClick={() => run('undo')} aria-label="Desfazer" title="Desfazer"><UndoIcon /></button>
+            <button className="icon" disabled={!snapshot.canRedo} onClick={() => run('redo')} aria-label="Refazer" title="Refazer"><RedoIcon /></button>
+          </span>
+        </nav>
+      </div>
 
-      <Activity events={events} />
-      <Inspector ws={ws} selection={selection} select={select} run={run} />
+      <div className="side">
+        <Inspector ws={ws} selection={selection} select={select} run={run} />
+        <Feed ws={ws} filter={selection?.type === 'terminal' ? selection.id : undefined} clear={() => select(undefined)}
+          highlight={highlight} focus={(target) => run('set_view', { view: 'focus', target })} />
+      </div>
 
       <footer className="dock" data-glass="bar">
         <div className="tray" role="toolbar" aria-label="Peças">
           {TRAY.map((kind) => (
-            <button key={kind} onClick={() => run('add_part', { kind })} aria-label={`Pôr ${CATALOG[kind]!.short}`}>
+            <button key={kind} onClick={() => run('add_part', { kind })} aria-label={`Pôr ${CATALOG[kind]!.short}`} title={CATALOG[kind]!.short}>
               {PART_ICONS[kind]}
               <span>{CATALOG[kind]!.short}</span>
             </button>
           ))}
         </div>
         <div className="actions">
-          <button className="pen" aria-pressed={mode === 'pen'} onClick={() => setMode(mode === 'pen' ? 'select' : 'pen')}><PenIcon /><span>Desenhar</span></button>
+          <button className="pen" aria-pressed={mode === 'pen'} onClick={() => setMode(mode === 'pen' ? 'select' : 'pen')} title="Desenhar"><PenIcon /><span>Desenhar</span></button>
           {client instanceof LocalClient
-            ? <button className="solid" onClick={() => void play()}>{playing ? 'Parar' : 'Ver o Claude montar'}</button>
-            : <button className="solid" onClick={() => setHelp(!help)}>Conectar o Claude</button>}
+            ? <button className="solid" onClick={() => void play()} title={playing ? 'Parar' : 'Ver o Claude montar'}><PlayIcon /><span>{playing ? 'Parar' : 'Ver o Claude montar'}</span></button>
+            : <button className="solid" onClick={() => setHelp(!help)} title="Conectar o Claude"><PlugIcon /><span>Conectar o Claude</span></button>}
         </div>
       </footer>
 
-      {latest && <p key={latest.seq} className={`ticker by-${latest.actor}`} data-glass="callout"><b>{latest.actor === 'agent' ? 'Claude' : 'Você'}</b> {latest.summary}</p>}
-      {help && <ConnectHelp close={() => setHelp(false)} />}
-      {error && <p className="error" role="alert" data-glass="callout">{error}</p>}
+      <div className="toasts">
+        {error && <p className="error" role="alert" data-glass="callout">{error}</p>}
+        {help && <ConnectHelp close={() => setHelp(false)} />}
+      </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ export const emptyWorkspace = (): Workspace => ({
   pointers: [],
   view: { name: 'iso', seq: 0 },
   hologram: 0,
+  feed: [],
 });
 
 export interface ScriptStep {

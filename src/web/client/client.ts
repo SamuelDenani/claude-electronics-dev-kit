@@ -2,7 +2,6 @@ import type { KitEvent, ToolResult, Workspace } from '../../core/index.js';
 
 export interface Snapshot {
   ws: Workspace;
-  events: KitEvent[];
   canUndo: boolean;
   canRedo: boolean;
   /** live: a server is on the other end. demo: the core runs in this page. */

@@ -1,5 +1,5 @@
 import { ToolError } from './geometry.js';
-import { TOOL_BY_NAME, type Host, type ToolResult } from './tools.js';
+import { TOOL_BY_NAME, type Host, type Tool, type ToolResult } from './tools.js';
 import type { Actor, KitEvent, Workspace } from './types.js';
 
 type Doc = Pick<Workspace, 'name' | 'parts' | 'wires' | 'sketches' | 'pinStatus'>;
@@ -8,6 +8,13 @@ interface Step { doc: Doc; summary: string }
 const docOf = (ws: Workspace): Doc =>
   structuredClone({ name: ws.name, parts: ws.parts, wires: ws.wires, sketches: ws.sketches, pinStatus: ws.pinStatus });
 
+const FEED_LIMIT = 500;
+
+/** Reading is not news, and neither is the person moving their own camera. */
+const isNews = (tool: Tool, actor: Actor) =>
+  tool.readOnly ? ['check_circuit', 'capture_view'].includes(tool.name)
+    : !(actor === 'human' && ['set_view', 'set_hologram'].includes(tool.name));
+
 export type Listener = (event: KitEvent, ws: Workspace) => void;
 
 /**
@@ -15,15 +22,21 @@ export type Listener = (event: KitEvent, ws: Workspace) => void;
  * do different things. Runs unchanged in Node and in the browser.
  */
 export class Engine {
-  readonly events: KitEvent[] = [];
+  /** The latest call, of any kind. */
+  last?: KitEvent;
   host: Host = {};
-  private seq = 0;
+  private seq: number;
+  private ws: Workspace;
   private past: Step[] = [];
   private future: Step[] = [];
   private listeners = new Set<Listener>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private ws: Workspace) {}
+  constructor(ws: Workspace) {
+    // Benches saved before the feed existed have none.
+    this.ws = { ...ws, feed: ws.feed ?? [] };
+    this.seq = this.ws.feed.at(-1)?.seq ?? 0;
+  }
 
   get workspace(): Workspace {
     return this.ws;
@@ -76,8 +89,13 @@ export class Engine {
     const event: KitEvent = {
       seq: ++this.seq, at: new Date().toISOString(), actor, tool: name, summary: result.summary, touched: result.touched ?? [],
     };
-    this.events.push(event);
-    if (this.events.length > 200) this.events.shift();
+    this.last = event;
+    if (isNews(tool, actor)) {
+      const feed = [...this.ws.feed, event];
+      // Actions make room first, so notes outlive them.
+      if (feed.length > FEED_LIMIT) feed.splice(Math.max(0, feed.findIndex((old) => old.tool !== 'add_note')), 1);
+      this.ws = { ...this.ws, feed };
+    }
     for (const listener of this.listeners) listener(event, this.ws);
     return result;
   }

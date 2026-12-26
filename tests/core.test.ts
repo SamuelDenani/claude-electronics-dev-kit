@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG, Engine, POTENTIOMETER_SCRIPT, buildNets, checkCircuit, emptyWorkspace, playScript, terminalPoint, TOOLS, type Actor } from '../src/core/index.js';
+import { CATALOG, Engine, POTENTIOMETER_SCRIPT, buildNets, checkCircuit, citing, emptyWorkspace, playScript, terminalPoint, TOOLS, type Actor } from '../src/core/index.js';
 
 const bench = async (script = POTENTIOMETER_SCRIPT) => {
   const engine = new Engine(emptyWorkspace());
@@ -114,5 +114,68 @@ describe('engine', () => {
   it('gives every tool a unique snake_case name', () => {
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
     for (const t of TOOLS) expect(t.name).toMatch(/^[a-z_]+$/);
+  });
+});
+
+describe('feed and notes', () => {
+  const note = (engine: Engine, text: string) => call(engine, 'add_note', { text });
+
+  it('keeps a note with its links, apart from undo', async () => {
+    const engine = await bench();
+    const text = '[A0](board1.A0) é analógica, não ligue nada digital. Vai no [meio](pot1.W) do [potenciômetro](pot1), pelo [furo j12](bb1.j12) e não pelo [trilho](bb1.L+3).';
+    await note(engine, text);
+    expect(engine.workspace.feed.at(-1)).toMatchObject({ tool: 'add_note', actor: 'agent', summary: text, touched: ['board1.A0', 'pot1.W', 'pot1', 'bb1.j12', 'bb1.L+3'] });
+    await call(engine, 'undo', {}, 'human');
+    expect(engine.workspace.feed.map((e) => e.summary)).toContain(text);
+  });
+
+  it.each([
+    ['[D9](board1.D9)', /board1 has no terminal "D9"/],
+    ['[x](board7.A0)', /There is no part "board7"/],
+    ['[x](led1)', /There is no part "led1"/],
+    ['[x](constructor)', /There is no part "constructor"/],
+    ['[furo](bb1.z99)', /bb1 has no terminal "z99"/],
+    ['[A0](board1 A0)', /Malformed link/],
+    ['[A0](board1.A0) e [D9](board1.D9)', /no terminal "D9"/],
+  ])('refuses %s', async (text, error) => {
+    const engine = await bench();
+    const before = engine.workspace.feed.length;
+    await expect(note(engine, text)).rejects.toThrow(error);
+    expect(engine.workspace.feed).toHaveLength(before);
+  });
+
+  it('filters by the pin that was clicked, notes and actions alike', async () => {
+    const engine = await bench();
+    await note(engine, 'Sobre o [A0](board1.A0)');
+    await note(engine, 'Sobre o [VU](board1.VU)');
+    await note(engine, 'A0 sem link não conta');
+    const about = citing(engine.workspace.feed, 'board1.A0').map((e) => e.tool);
+    expect(about).toEqual(['point_at', 'connect', 'point_at', 'add_note']);
+    expect(citing(engine.workspace.feed, 'board1.D1')).toEqual([]);
+  });
+
+  it('leaves out reading and the camera moves of the person', async () => {
+    const engine = await bench([]);
+    await call(engine, 'get_workspace');
+    await call(engine, 'set_view', { view: 'top' }, 'human');
+    await call(engine, 'set_hologram', { amount: 1 }, 'human');
+    expect(engine.workspace.feed).toEqual([]);
+    await call(engine, 'set_view', { view: 'iso' }, 'agent');
+    expect(engine.workspace.feed).toHaveLength(1);
+  });
+
+  it('drops old actions before old notes when it is full', async () => {
+    const engine = await bench([]);
+    await note(engine, 'primeira');
+    for (let i = 0; i < 520; i++) await call(engine, 'clear_pointers');
+    expect(engine.workspace.feed).toHaveLength(500);
+    expect(engine.workspace.feed[0]!.summary).toBe('primeira');
+  });
+
+  it('opens a bench saved before there was a feed', async () => {
+    const { feed: _, ...old } = emptyWorkspace();
+    const engine = new Engine(old as never);
+    await note(engine, 'Oi');
+    expect(engine.workspace.feed).toHaveLength(1);
   });
 });

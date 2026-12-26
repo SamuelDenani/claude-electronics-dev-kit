@@ -44,7 +44,7 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
 
   const send = (socket: WebSocket, message: ServerMessage) => socket.send(JSON.stringify(message));
   const state = (): WireState => ({
-    ws: engine.workspace, events: engine.events.slice(-40), last: engine.events.at(-1), canUndo: engine.canUndo, canRedo: engine.canRedo,
+    ws: engine.workspace, last: engine.last, canUndo: engine.canUndo, canRedo: engine.canRedo,
   });
 
   engine.subscribe((_event, next) => {
