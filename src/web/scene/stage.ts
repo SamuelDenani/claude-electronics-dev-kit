@@ -209,7 +209,7 @@ export class Stage {
       view.group.position.set(p.x, p.y, p.z);
     }
 
-    const crowd = Object.values(ws.parts).map((p) => `${p.id}:${p.x},${p.z}`).join();
+    const crowd = Object.values(ws.parts).map((p) => `${p.id}:${p.x},${p.z}`).join() + (ws.pointers.length > 2);
     if (ws.view.seq !== this.viewSeq) {
       this.steered = false;
       this.goTo(ws, first);
@@ -258,7 +258,9 @@ export class Stage {
 
     // Distance that fits every corner inside the free area.
     direction.normalize();
-    const free = { w: Math.max(160, this.width - this.inset.left - this.inset.right), h: Math.max(160, this.height - this.inset.top - this.inset.bottom) };
+    // A row of callouts needs room on both sides of the board.
+    const margin = ws.pointers.length > 2 && this.width > 760 ? 300 : 0;
+    const free = { w: Math.max(160, this.width - this.inset.left - this.inset.right - margin), h: Math.max(160, this.height - this.inset.top - this.inset.bottom) };
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const tanV = tan * (free.h / this.height);
     const tanH = tan * (free.w / this.height);

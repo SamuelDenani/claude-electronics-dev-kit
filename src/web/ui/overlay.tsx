@@ -14,14 +14,14 @@ function unchecked(ws: Workspace, ref: string): boolean {
   return part.kind === 'nodemcu-v3' && ['source', 'seen'].includes(pinStatusOf(ws, ref, terminal.status) ?? '');
 }
 
-function Callout({ ws, pointer }: { ws: Workspace; pointer: Pointer }) {
+function Callout({ ws, pointer, compact }: { ws: Workspace; pointer: Pointer; compact: boolean }) {
   const { part, terminal } = findTerminal(ws, pointer.terminal);
   const onBoard = part.kind === 'nodemcu-v3';
   return (
-    <div className={`callout by-${pointer.by}`} data-glass="callout" data-opacity="0" data-terminal={pointer.terminal}>
+    <div className={`callout by-${pointer.by} ${compact ? 'is-compact' : ''}`} data-glass="callout" data-opacity="0" data-terminal={pointer.terminal}>
       <strong>{onBoard ? terminal.label : `${part.label}, ${terminal.label}`}</strong>
       {pointer.message && <span>{pointer.message}</span>}
-      {unchecked(ws, pointer.terminal) && <em>Falta conferir na sua placa</em>}
+      {unchecked(ws, pointer.terminal) && <em>{compact ? 'Falta conferir' : 'Falta conferir na sua placa'}</em>}
     </div>
   );
 }
@@ -42,6 +42,24 @@ export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; 
         .map((el) => ({ el, p: stage.projectTerminal(el.dataset.terminal!) }))
         .sort((a, b) => (a.p?.y ?? 0) - (b.p?.y ?? 0));
       let d = '';
+      const crowded = callouts.length > 2;
+      const flat = crowded || ws.view.name === 'top' || ws.view.name === 'bottom';
+      // Flat views keep the callout on the pin's own side of the part, so it never covers the other labels.
+      const sideOf = (el: HTMLElement, p: { x: number }) => {
+        const owner = ws.parts[el.dataset.terminal!.split('.')[0]!]!;
+        return p.x < (flat ? stage.project({ x: owner.x, y: 10, z: owner.z }).x : middle) ? -1 : 1;
+      };
+      // Three or more line up on each side in the order of their pins, centred on them.
+      const row = new Map<HTMLElement, number>();
+      for (const side of crowded ? [-1, 1] : []) {
+        const mine = spots.filter(({ el, p }) => p && sideOf(el, p) === side);
+        const height = mine.reduce((sum, { el }) => sum + el.offsetHeight + 12, -12);
+        let next = mine.reduce((sum, { p }) => sum + p!.y / mine.length, 0) - height / 2;
+        for (const { el } of mine) {
+          row.set(el, next);
+          next += el.offsetHeight + 12;
+        }
+      }
       let i = 0;
       for (const { el, p } of spots) {
         const w = el.offsetWidth;
@@ -53,24 +71,22 @@ export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; 
           continue;
         }
         const narrow = size.width < 700;
-        // Flat views keep the callout on the pin's own side of the part, so it never covers the other labels.
-        const owner = ws.parts[el.dataset.terminal!.split('.')[0]!]!;
-        const flat = ws.view.name === 'top' || ws.view.name === 'bottom';
-        const pivot = flat ? stage.project({ x: owner.x, y: 10, z: owner.z }).x : middle;
-        const side = p.x < pivot ? -1 : 1;
-        const reach = narrow ? 34 : 86;
+        const side = sideOf(el, p);
+        const reach = narrow ? 34 : crowded ? 46 : 86;
         const min = size.left + 12;
         const max = size.width - size.right - w - 12;
         let x = side < 0 ? p.x - reach - w : p.x + reach;
-        let y = p.y - (narrow ? 128 : flat ? 0 : 124) - h / 2;
+        let y = row.get(el) ?? p.y - (narrow ? 128 : flat ? 0 : 124) - h / 2;
         if (max < min) x = (size.width - w) / 2;
         else x = Math.min(Math.max(x, min), max);
-        y = Math.min(Math.max(y, size.top + 8), size.height - size.bottom - h - 8);
-        for (const other of placed) {
-          if (x < other.x + other.w + 8 && x + w + 8 > other.x && y < other.y + other.h + 10 && y + h + 10 > other.y) {
-            y = other.y - h - 12 >= size.top ? other.y - h - 12 : other.y + other.h + 12;
-          }
-        }
+        const lowest = size.height - size.bottom - h - 8;
+        y = Math.min(Math.max(y, size.top + 8), lowest);
+        // Nearest free spot straight above or below, so callouts never cover each other.
+        const free = (at: number) => placed.every((o) => x >= o.x + o.w + 8 || x + w + 8 <= o.x || at >= o.y + o.h + 10 || at + h + 10 <= o.y);
+        const wanted = y;
+        y = [wanted, ...placed.flatMap((o) => [o.y - h - 12, o.y + o.h + 12])]
+          .filter((at) => at >= size.top && at <= lowest && free(at))
+          .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0] ?? wanted;
         placed.push({ x, y, w, h });
         el.style.transform = `translate(${x}px, ${y}px)`;
         el.dataset.opacity = el.style.opacity = '1';
@@ -116,7 +132,7 @@ export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; 
       <svg className="leaders" ref={lines} aria-hidden="true">
         {ws.pointers.map((p) => <path key={p.id} />)}
       </svg>
-      {ws.pointers.map((p) => <Callout key={p.id} ws={ws} pointer={p} />)}
+      {ws.pointers.map((p) => <Callout key={p.id} ws={ws} pointer={p} compact={ws.pointers.length > 2} />)}
       <div className="lens" data-glass="lens" data-opacity="0" ref={lens} aria-hidden="true" />
       <div className="tag" data-glass="callout" data-opacity="0" ref={tag} aria-hidden="true">
         {hovered && (
