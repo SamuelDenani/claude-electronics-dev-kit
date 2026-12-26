@@ -35,7 +35,7 @@ const beamMaterial = (color: THREE.Color) => new THREE.ShaderMaterial({
     varying vec2 vUv; varying vec3 vN, vV; uniform vec3 uColor; uniform float uTime, uOpen;
     void main() {
       float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.4);
-      float fade = pow(1.0 - vUv.y, 1.7);
+      float fade = pow(max(1.0 - vUv.y, 0.0), 1.7); // MSAA can push vUv past 1; pow of a negative is NaN and bloom spreads it
       float dash = 0.72 + 0.28 * step(0.5, fract(vUv.y * 9.0 - uTime * 0.6));
       gl_FragColor = vec4(uColor * rim * fade * dash * 0.95 * uOpen, 1.0);
     }`,
