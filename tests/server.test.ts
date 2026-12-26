@@ -3,7 +3,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { request } from 'node:http';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TOOLS, emptyWorkspace } from '../src/core/index.js';
@@ -29,8 +30,8 @@ afterEach(async () => {
 });
 
 /** A stand-in for the browser. */
-async function openUi(origin = base) {
-  const socket = new WebSocket(`${base.replace('http', 'ws')}/live`, { origin });
+async function openUi(origin = base, headers: Record<string, string> = {}) {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/live`, { origin, headers });
   const inbox: ServerMessage[] = [];
   socket.on('message', (raw) => {
     const message = JSON.parse(String(raw)) as ServerMessage;
@@ -149,6 +150,46 @@ describe('access', () => {
     await expect(openUi('https://evil.example')).rejects.toThrow();
     const response = await fetch(`${base}/api/tools`, { headers: { origin: 'https://evil.example' } });
     expect(response.status).toBe(403);
+  });
+
+  const host = 'bench.example.ts.net:4747';
+  const origin = `https://${host}`;
+  const forwarded = { host, 'x-forwarded-for': '100.64.0.2' };
+  // fetch does not let a caller choose Host.
+  const status = (path: string, headers: Record<string, string>) => new Promise<number>((resolve, reject) => {
+    request(`${base}${path}`, { headers }, (res) => { res.resume(); resolve(res.statusCode!); }).on('error', reject).end();
+  });
+  async function restart(remoteOrigin?: string) {
+    const webDir = await mkdtemp(join(tmpdir(), 'kit-web-'));
+    await writeFile(join(webDir, 'index.html'), 'screen');
+    await mcp.close();
+    kit.http.close();
+    kit = createKitServer(emptyWorkspace(), { webDir, remoteOrigin });
+    await new Promise<void>((r) => kit.http.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(kit.http.address() as AddressInfo).port}`;
+  }
+
+  it('gives the configured address the screen and its socket, not the agent side', async () => {
+    await restart(origin);
+    expect(await status('/', forwarded)).toBe(200);
+    expect(await status('/mcp', forwarded)).toBe(403);
+    expect(await status('/api/tools', forwarded)).toBe(403);
+    (await openUi(origin, forwarded)).socket.close();
+    expect(await status('/mcp', { host: '127.0.0.1' })).toBe(405);
+  });
+
+  it('turns away everything else that a proxy forwards', async () => {
+    await restart(origin);
+    expect(await status('/', { ...forwarded, host: 'bench.example.ts.net:8443' })).toBe(403);
+    expect(await status('/', { ...forwarded, origin: 'https://other.example.ts.net:4747' })).toBe(403);
+    expect(await status('/mcp', { ...forwarded, host: '127.0.0.1' })).toBe(403);
+    await expect(openUi('http://127.0.0.1', forwarded)).rejects.toThrow();
+  });
+
+  it('has no remote address unless one is configured', async () => {
+    await restart();
+    expect(await status('/', forwarded)).toBe(403);
+    await expect(openUi(origin, forwarded)).rejects.toThrow();
   });
 });
 

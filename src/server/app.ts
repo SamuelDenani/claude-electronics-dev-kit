@@ -28,12 +28,15 @@ const hostOf = (value: string) => {
 };
 
 /**
- * The bench has no login, so it only talks to this machine. Checking Host stops DNS rebinding and checking Origin
- * stops other websites open in the same browser from driving it.
+ * The bench has no login, so it answers this machine and, when configured, one exact address that a proxy forwards
+ * here. Checking Host stops DNS rebinding and checking Origin stops other websites open in the same browser from
+ * driving it. A forwarded request is never local, whatever Host it claims.
  */
-export function isTrusted(req: IncomingMessage): boolean {
-  const { host, origin } = req.headers;
-  return isLocal(hostOf(host ?? '')) && (!origin || isLocal(hostOf(origin)));
+function accessOf(req: IncomingMessage, remote?: URL): 'local' | 'remote' | undefined {
+  const { host, origin, 'x-forwarded-for': forwarded } = req.headers;
+  if (forwarded === undefined && isLocal(hostOf(host ?? '')) && (!origin || isLocal(hostOf(origin)))) return 'local';
+  if (remote && host === remote.host && (!origin || origin === remote.origin)) return 'remote';
+  return undefined;
 }
 
 export interface KitServer {
@@ -41,7 +44,8 @@ export interface KitServer {
   engine: Engine;
 }
 
-export function createKitServer(ws: Workspace, options: { webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void } = {}): KitServer {
+export function createKitServer(ws: Workspace, options: { webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string } = {}): KitServer {
+  const remote = options.remoteOrigin ? new URL(options.remoteOrigin) : undefined;
   const engine = new Engine(ws);
   const clients = new Set<WebSocket>();
   const captures = new Map<number, (data: string) => void>();
@@ -115,8 +119,12 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
   }
 
   const http = createServer((req, res) => {
+    const access = accessOf(req, remote);
+    const refuse = () => void json(res, 403, { error: 'This bench only answers to this computer.' });
+    if (!access) return refuse();
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-    if (!isTrusted(req)) return void json(res, 403, { error: 'This bench only answers to this computer.' });
+    // The remote address gets the screen and what it uses, never the agent's side.
+    if (access === 'remote' && (path === '/mcp' || path.startsWith('/api/'))) return refuse();
     if (path === '/mcp') {
       return void handleMcp(engine, req, res, showBench).catch((error: Error) => {
         console.error(error);
@@ -133,7 +141,7 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   http.on('upgrade', (req, socket, head) => {
-    if (!isTrusted(req) || !req.headers.origin || new URL(req.url ?? '/', 'http://localhost').pathname !== '/live') return socket.destroy();
+    if (!accessOf(req, remote) || !req.headers.origin || new URL(req.url ?? '/', 'http://localhost').pathname !== '/live') return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (client) => {
       clients.add(client);
       refreshHost();

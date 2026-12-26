@@ -55,8 +55,16 @@ A checagem do circuito procura erros conhecidos, como curto, 5 V num pino de 3,3
 | `ELECTRONICS_KIT_PORT` | `4747` | Porta do servidor |
 | `ELECTRONICS_KIT_OPEN` | ligado | `0` impede o servidor de abrir o navegador |
 | `ELECTRONICS_KIT_DATA_DIR` | `~/.claude-electronics-dev-kit` | Onde a bancada fica salva |
+| `ELECTRONICS_KIT_REMOTE_ORIGIN` | nenhum | Um endereço exato, como `https://maquina.tailnet.ts.net:4747`, que um proxy local pode encaminhar para a tela |
 
 O servidor não tem login. Ele só escuta em 127.0.0.1 e recusa pedidos vindos de outros sites.
+
+Para abrir a tela em outro aparelho da sua tailnet, publique a porta com o Tailscale e suba o servidor com o mesmo endereço. Por ele passam só a tela e o WebSocket dela, não o `/mcp`.
+
+```sh
+tailscale serve --bg --https=4747 http://127.0.0.1:4747
+ELECTRONICS_KIT_REMOTE_ORIGIN=https://maquina.tailnet.ts.net:4747 npm start
+```
 
 ## Código
 

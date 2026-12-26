@@ -22,6 +22,7 @@ function openBench(): void {
 
 const { http, engine } = createKitServer(saved ?? emptyWorkspace(), {
   webDir: existsSync(webDir) ? webDir : undefined,
+  remoteOrigin: process.env.ELECTRONICS_KIT_REMOTE_ORIGIN,
   openBench: process.env.ELECTRONICS_KIT_OPEN === '0' || !existsSync(webDir) ? undefined : openBench,
   onChange: (ws) => void store.save(ws).catch((error: Error) => console.error(`Could not save the bench: ${error.message}`)),
 });
