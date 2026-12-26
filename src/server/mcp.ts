@@ -10,7 +10,7 @@ Leave what is worth keeping as a note with add_note (why a pin can or cannot tak
 Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.`;
 
 /** The registry, spoken in MCP. There is no bench logic here on purpose. */
-function createMcpServer(engine: Engine): McpServer {
+function createMcpServer(engine: Engine, before: () => Promise<void>): McpServer {
   const server = new McpServer({ name: 'electronics', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   for (const tool of TOOLS) {
     if (!tool.audience.includes('agent')) continue;
@@ -24,6 +24,7 @@ function createMcpServer(engine: Engine): McpServer {
       },
       async (input: unknown) => {
         try {
+          await before();
           const { summary, data, image } = await engine.call(tool.name, input, 'agent');
           return {
             content: [
@@ -41,12 +42,12 @@ function createMcpServer(engine: Engine): McpServer {
 }
 
 /** Stateless: each request gets its own short-lived server over the one engine. */
-export async function handleMcp(engine: Engine, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handleMcp(engine: Engine, req: IncomingMessage, res: ServerResponse, before: () => Promise<void>): Promise<void> {
   if (req.method !== 'POST') {
     res.writeHead(405, { allow: 'POST' }).end();
     return;
   }
-  const server = createMcpServer(engine);
+  const server = createMcpServer(engine, before);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {
     void transport.close();

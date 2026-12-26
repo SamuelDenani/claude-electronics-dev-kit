@@ -12,6 +12,11 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
 };
 const CAPTURE_TIMEOUT = 8000;
+/** An open tab retries every 1.2 s, so this is long enough for one to come back after a restart. */
+const RECONNECT_WAIT = 1800;
+const OPEN_WAIT = 8000;
+/** A browser that never showed up is not asked again for a while. */
+const OPEN_RETRY = 60_000;
 
 const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 const hostOf = (value: string) => {
@@ -36,7 +41,7 @@ export interface KitServer {
   engine: Engine;
 }
 
-export function createKitServer(ws: Workspace, options: { webDir?: string; onChange?: (ws: Workspace) => void } = {}): KitServer {
+export function createKitServer(ws: Workspace, options: { webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void } = {}): KitServer {
   const engine = new Engine(ws);
   const clients = new Set<WebSocket>();
   const captures = new Map<number, (data: string) => void>();
@@ -54,7 +59,7 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
   });
 
   const capture = () => new Promise<string>((resolve, reject) => {
-    const viewer = [...clients].at(-1)!;
+    const latest = [...clients].at(-1)!;
     const id = ++captureId;
     const timer = setTimeout(() => {
       captures.delete(id);
@@ -66,9 +71,26 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
       if (data) resolve(data);
       else reject(new ToolError('The browser could not draw the picture.'));
     });
-    send(viewer, { type: 'capture', id });
+    send(latest, { type: 'capture', id });
   });
   const refreshHost = () => { engine.host = clients.size ? { capture } : {}; };
+
+  const viewer = async (ms: number) => {
+    for (const end = Date.now() + ms; !clients.size && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    return clients.size > 0;
+  };
+  let opening: Promise<void> | undefined;
+  let gaveUp = 0;
+  /** Claude is about to use the bench: make sure the person can watch. One open tab is enough. */
+  const showBench = async (): Promise<void> => {
+    if (!options.openBench || clients.size || Date.now() - gaveUp < OPEN_RETRY) return;
+    opening ??= (async () => {
+      if (await viewer(RECONNECT_WAIT)) return;
+      options.openBench!();
+      if (!(await viewer(OPEN_WAIT))) gaveUp = Date.now();
+    })().finally(() => { opening = undefined; });
+    return opening;
+  };
 
   const json = (res: ServerResponse, status: number, body: unknown) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -96,7 +118,7 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
     if (!isTrusted(req)) return void json(res, 403, { error: 'This bench only answers to this computer.' });
     if (path === '/mcp') {
-      return void handleMcp(engine, req, res).catch((error: Error) => {
+      return void handleMcp(engine, req, res, showBench).catch((error: Error) => {
         console.error(error);
         if (!res.headersSent) json(res, 500, { error: 'Internal error' });
       });

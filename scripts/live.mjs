@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 const port = 4810;
 const base = `http://127.0.0.1:${port}`;
 const out = process.argv[2];
-const env = { ...process.env, ELECTRONICS_KIT_PORT: String(port), ELECTRONICS_KIT_DATA_DIR: mkdtempSync(join(tmpdir(), 'kit-')) };
+const env = { ...process.env, ELECTRONICS_KIT_PORT: String(port), ELECTRONICS_KIT_OPEN: '0', ELECTRONICS_KIT_DATA_DIR: mkdtempSync(join(tmpdir(), 'kit-')) };
 const boot = async () => {
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => child.stdout.on('data', (d) => String(d).includes('Saved in') && resolve()));

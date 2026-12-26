@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { POTENTIOMETER_SCRIPT, emptyWorkspace, playScript } from '../core/index.js';
@@ -9,8 +10,19 @@ const webDir = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const store = new WorkspaceStore();
 const saved = await store.load();
 
+/** The system's own "open this address", which uses the person's default browser. */
+function openBench(): void {
+  const url = `http://127.0.0.1:${port}`;
+  const [command, args] = process.platform === 'darwin' ? ['open', [url]] as const
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] as const : ['xdg-open', [url]] as const;
+  spawn(command, args, { stdio: 'ignore', detached: true })
+    .on('error', (error) => console.error(`Could not open the browser: ${error.message}. The bench is at ${url}.`))
+    .unref();
+}
+
 const { http, engine } = createKitServer(saved ?? emptyWorkspace(), {
   webDir: existsSync(webDir) ? webDir : undefined,
+  openBench: process.env.ELECTRONICS_KIT_OPEN === '0' || !existsSync(webDir) ? undefined : openBench,
   onChange: (ws) => void store.save(ws).catch((error: Error) => console.error(`Could not save the bench: ${error.message}`)),
 });
 if (!saved) await playScript((tool, input, actor) => engine.call(tool, input, actor), POTENTIOMETER_SCRIPT);

@@ -86,6 +86,39 @@ describe('MCP', () => {
   });
 });
 
+describe('opening the bench', () => {
+  /** A second server whose "browser" is a fake that connects, the way a real tab would. */
+  async function withOpener(run: (opened: () => number) => Promise<void>) {
+    let opened = 0;
+    let tab: Awaited<ReturnType<typeof openUi>> | undefined;
+    await mcp.close();
+    kit.http.close();
+    kit = createKitServer(emptyWorkspace(), { openBench: () => { opened++; void openUi().then((ui) => { tab = ui; }); } });
+    await new Promise<void>((r) => kit.http.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(kit.http.address() as AddressInfo).port}`;
+    mcp = new Client({ name: 'test', version: '0' });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+    await run(() => opened);
+    tab?.socket.close();
+  }
+
+  it('opens one tab when Claude first uses the bench, not when it only connects', () => withOpener(async (opened) => {
+    await mcp.listTools();
+    expect(opened()).toBe(0);
+    const [, shot] = await Promise.all([use('get_workspace'), use('capture_view')]);
+    expect(shot.content[0]).toMatchObject({ type: 'image' });
+    await use('point_at', { targets: [{ terminal: 'board1.A0' }] });
+    expect(opened()).toBe(1);
+  }), 15_000);
+
+  it('uses the tab that is already there', () => withOpener(async (opened) => {
+    const ui = await openUi();
+    await use('get_workspace');
+    expect(opened()).toBe(0);
+    ui.socket.close();
+  }));
+});
+
 describe('notes', () => {
   it('reach the open screen live, and a wrong pin comes back as an error', async () => {
     const ui = await openUi();
