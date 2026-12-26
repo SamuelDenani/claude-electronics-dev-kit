@@ -1,0 +1,496 @@
+import { z } from 'zod';
+import { CATALOG, ID_PREFIX, PART_KINDS } from './catalog.js';
+import { checkCircuit, pinStatusOf } from './checks.js';
+import {
+  ToolError, defOf, findTerminal, freeSpot, holesUnder, occupiedHoles, overlapping, positionForHole, snap, terminalPoint,
+} from './geometry.js';
+import { buildNets, terminalIndex } from './nets.js';
+import type { Actor, Part, PinRole, Workspace } from './types.js';
+
+/** What a tool may need from whoever hosts the engine. */
+export interface Host {
+  /** PNG of the live 3D view, base64. Only available while a UI is open. */
+  capture?(): Promise<string>;
+}
+
+export interface ToolContext {
+  ws: Workspace;
+  actor: Actor;
+  host: Host;
+  history: { undo(): string | undefined; redo(): string | undefined };
+}
+
+export interface ToolResult {
+  /** One line for the activity feed, in the user's language. */
+  summary: string;
+  data?: unknown;
+  image?: { data: string; mimeType: string };
+  touched?: string[];
+}
+
+export interface Tool<S extends z.ZodRawShape = z.ZodRawShape> {
+  name: string;
+  title: string;
+  /** Written for the model that calls the tool through MCP. */
+  description: string;
+  input: z.ZodObject<S>;
+  /** Changes the document, so it is saved and can be undone. */
+  edits: boolean;
+  /** Changes anything at all. Pointers and camera do, without being undoable. */
+  readOnly: boolean;
+  audience: Actor[];
+  run(ctx: ToolContext, input: z.output<z.ZodObject<S>>): ToolResult | Promise<ToolResult>;
+}
+
+const tool = <S extends z.ZodRawShape>(def: Partial<Pick<Tool, 'edits' | 'readOnly' | 'audience'>> & Omit<Tool<S>, 'edits' | 'readOnly' | 'audience'>): Tool =>
+  ({ edits: false, readOnly: false, audience: ['human', 'agent'], ...def }) as unknown as Tool;
+
+const terminalRef = z.string().describe('A terminal as "part.terminal": "board1.A0", "pot1.W", "bb1.e10", "bb1.L+3".');
+const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
+const point = z.tuple([z.number(), z.number()]).describe('[x, z] in millimetres on the bench. x grows right, z grows toward the viewer.');
+
+const WIRE_COLORS: Partial<Record<PinRole, string>> = { '3v3': '#e5484d', '5v': '#e5484d', '12v': '#f2c14e', gnd: '#4b5157', vin: '#e5484d' };
+const SIGNAL_COLORS = ['#f2a65a', '#6fb7ff', '#8fd694', '#d9c7ff', '#f4f1ea'];
+
+const nextId = (prefix: string, taken: Record<string, unknown>) => {
+  let n = 1;
+  while (taken[`${prefix}${n}`]) n++;
+  return `${prefix}${n}`;
+};
+
+const labelOf = (ws: Workspace, ref: string) => findTerminal(ws, ref).terminal.label;
+const placeOf = (ws: Workspace, ref: string) => {
+  const { part, terminal } = findTerminal(ws, ref);
+  return part.kind === 'nodemcu-v3' ? terminal.label : `${terminal.label} de ${part.label}`;
+};
+
+function pinInfo(ws: Workspace, ref: string) {
+  const { part, terminal } = findTerminal(ws, ref);
+  const status = pinStatusOf(ws, ref, terminal.status);
+  return {
+    ref,
+    label: terminal.label,
+    gpio: terminal.gpio,
+    role: terminal.role,
+    detail: terminal.detail,
+    warning: terminal.warning,
+    status,
+    note: ws.pinStatus[ref]?.note,
+    ...(part.kind === 'nodemcu-v3' && status !== 'verified'
+      ? { caution: 'Not checked against the real board. Ask the user to read the printed label before plugging anything in.' }
+      : {}),
+  };
+}
+
+function settle(ws: Workspace, part: Part): void {
+  part.mount = undefined;
+  const mount = holesUnder(ws, part);
+  if (mount) {
+    const taken = occupiedHoles(ws, part.id);
+    const clash = Object.values(mount.holes).find((hole) => taken.has(hole));
+    if (clash) throw new ToolError(`Hole ${clash} is already taken by ${taken.get(clash)}.`);
+    part.mount = mount;
+    return;
+  }
+  const other = overlapping(ws, part, 0);
+  if (other) throw new ToolError(`${part.id} would sit on top of ${other.id}. Pick another spot.`);
+}
+
+function place(ws: Workspace, part: Part, at: { position?: [number, number]; hole?: string }): void {
+  if (at.hole) {
+    if (!defOf(part).mountable) throw new ToolError(`${part.kind} does not fit a breadboard.`);
+    if (findTerminal(ws, at.hole).part.kind !== 'breadboard-400') throw new ToolError(`${at.hole} is not a breadboard hole.`);
+    Object.assign(part, positionForHole(ws, part, at.hole));
+    settle(ws, part);
+    if (!part.mount) throw new ToolError(`With the first leg in ${at.hole} the other legs miss the holes. Try another hole or rotation.`);
+    return;
+  }
+  Object.assign(part, at.position ? { x: at.position[0], z: at.position[1] } : freeSpot(ws, part));
+  settle(ws, part);
+}
+
+export const TOOLS: Tool[] = [
+  tool({
+    name: 'get_workspace',
+    title: 'Ler a bancada',
+    description: 'Everything on the bench right now: parts, wires, pointers, sketches and the electrical nets. Call this before acting, since the user edits the same bench.',
+    input: z.object({}),
+    readOnly: true,
+    run: ({ ws }) => {
+      const index = terminalIndex(ws);
+      const nets = buildNets(ws).nets
+        .map((net) => net.terminals.filter((ref) => index.get(ref)!.terminal.role !== 'hole'))
+        .filter((refs) => new Set(refs.map((r) => index.get(r)!.partId)).size > 1);
+      return {
+        summary: 'Leu a bancada',
+        data: {
+          name: ws.name,
+          parts: Object.values(ws.parts).map((p) => ({ ...p, name: defOf(p).name })),
+          wires: Object.values(ws.wires),
+          nets,
+          pointers: ws.pointers,
+          sketches: Object.values(ws.sketches),
+          pinStatus: ws.pinStatus,
+          view: ws.view.name,
+        },
+      };
+    },
+  }),
+  tool({
+    name: 'list_catalog',
+    title: 'Ver as peças disponíveis',
+    description: 'Part kinds that add_part accepts, with their terminals and default parameters.',
+    input: z.object({}),
+    readOnly: true,
+    run: () => ({
+      summary: 'Consultou o catálogo',
+      data: Object.values(CATALOG).map((d) => ({
+        kind: d.kind, name: d.name, size: d.size, mountable: d.mountable, defaults: d.defaults, confidence: d.confidence,
+        terminals: d.kind === 'breadboard-400' ? 'a1..j30, L+1..L+25, L-1..L-25, R+1..R+25, R-1..R-25' : d.terminals.map((t) => t.id),
+      })),
+    }),
+  }),
+  tool({
+    name: 'describe_part',
+    title: 'Ver os pinos de uma peça',
+    description: 'Terminals of one part with role, GPIO number, warnings and how sure we are of each pin. Pins whose status is not "verified" were never checked on the real board: say so when you point at them.',
+    input: z.object({ part: z.string().describe('Part id, for example "board1".') }),
+    readOnly: true,
+    run: ({ ws }, { part: id }) => {
+      const part = ws.parts[id];
+      if (!part) throw new ToolError(`There is no part "${id}". Parts: ${Object.keys(ws.parts).join(', ')}.`);
+      const def = defOf(part);
+      return {
+        summary: `Consultou os pinos de ${part.label}`,
+        touched: [id],
+        data: {
+          id, name: def.name, confidence: def.confidence, sources: def.sources,
+          terminals: part.kind === 'breadboard-400'
+            ? 'Rows 1 to 30. a-e of a row are joined, f-j are joined, each rail (L+, L-, R+, R-) runs the whole side.'
+            : def.terminals.map((t) => pinInfo(ws, `${id}.${t.id}`)),
+        },
+      };
+    },
+  }),
+  tool({
+    name: 'add_part',
+    title: 'Pôr uma peça',
+    description: 'Put a part on the bench. Give "hole" to plug the first leg into a breadboard, or "position" in millimetres, or neither to use a free spot. Rotation is clockwise seen from above; on an upright breadboard, 90 lays a part along the rows so each leg gets its own row.',
+    input: z.object({
+      kind: z.enum(PART_KINDS),
+      label: z.string().max(40).optional(),
+      hole: z.string().optional().describe('Breadboard hole for the first leg, for example "bb1.c10".'),
+      position: point.optional(),
+      rotation: rotation.default(0),
+      params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+    }),
+    edits: true,
+    run: ({ ws }, input) => {
+      const def = CATALOG[input.kind]!;
+      const id = nextId(ID_PREFIX[input.kind]!, ws.parts);
+      const same = Object.values(ws.parts).filter((p) => p.kind === input.kind).length;
+      const part: Part = {
+        id, kind: input.kind, x: 0, z: 0, rotation: input.rotation,
+        label: input.label ?? (same ? `${def.short} ${same + 1}` : def.short),
+        params: { ...def.defaults, ...input.params },
+      };
+      place(ws, part, input);
+      ws.parts[id] = part;
+      return { summary: `Pôs ${part.label} na bancada`, touched: [id], data: part };
+    },
+  }),
+  tool({
+    name: 'move_part',
+    title: 'Mover uma peça',
+    description: 'Move or rotate a part. Wires follow it, and so does everything plugged into it when it is a breadboard.',
+    input: z.object({
+      part: z.string(),
+      hole: z.string().optional().describe('Breadboard hole for the first leg.'),
+      position: point.optional(),
+      rotation: rotation.optional(),
+    }),
+    edits: true,
+    run: ({ ws }, input) => {
+      const part = ws.parts[input.part];
+      if (!part) throw new ToolError(`There is no part "${input.part}".`);
+      const riders = Object.values(ws.parts).filter((p) => p.mount?.board === part.id);
+      if (riders.length && input.rotation !== undefined && input.rotation !== part.rotation) {
+        throw new ToolError(`Take the parts out of ${part.id} before rotating it.`);
+      }
+      const before = { x: part.x, z: part.z };
+      part.rotation = input.rotation ?? part.rotation;
+      place(ws, part, { hole: input.hole, position: input.position ?? (input.hole ? undefined : [part.x, part.z]) });
+      for (const rider of riders) {
+        rider.x += part.x - before.x;
+        rider.z += part.z - before.z;
+      }
+      return { summary: part.mount ? `Encaixou ${part.label} na protoboard` : `Moveu ${part.label}`, touched: [part.id], data: part };
+    },
+  }),
+  tool({
+    name: 'remove_part',
+    title: 'Tirar uma peça',
+    description: 'Take a part off the bench with its wires. Parts plugged into a removed breadboard go too.',
+    input: z.object({ part: z.string() }),
+    edits: true,
+    run: ({ ws }, { part: id }) => {
+      const part = ws.parts[id];
+      if (!part) throw new ToolError(`There is no part "${id}".`);
+      const gone = new Set([id, ...Object.values(ws.parts).filter((p) => p.mount?.board === id).map((p) => p.id)]);
+      const touches = (ref: string) => gone.has(ref.slice(0, ref.indexOf('.')));
+      for (const wire of Object.values(ws.wires)) if (touches(wire.from) || touches(wire.to)) delete ws.wires[wire.id];
+      ws.pointers = ws.pointers.filter((p) => !touches(p.terminal));
+      for (const key of Object.keys(ws.pinStatus)) if (touches(key)) delete ws.pinStatus[key];
+      for (const g of gone) delete ws.parts[g];
+      return { summary: `Tirou ${part.label}` };
+    },
+  }),
+  tool({
+    name: 'connect',
+    title: 'Ligar um fio',
+    description: 'Run a jumper wire between two terminals. The colour follows the net when you leave it out: red for supply, grey for ground.',
+    input: z.object({
+      from: terminalRef,
+      to: terminalRef,
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    }),
+    edits: true,
+    run: ({ ws, actor }, { from, to, color }) => {
+      if (from === to) throw new ToolError('A wire needs two different terminals.');
+      const ends = [findTerminal(ws, from), findTerminal(ws, to)];
+      const taken = occupiedHoles(ws);
+      for (const [i, ref] of [from, to].entries()) {
+        if (ends[i]!.part.kind === 'breadboard-400' && taken.has(ref)) {
+          throw new ToolError(`Hole ${ref} is already taken by ${taken.get(ref)}. Use another hole in the same row.`);
+        }
+      }
+      if (Object.values(ws.wires).some((w) => (w.from === from && w.to === to) || (w.from === to && w.to === from))) {
+        throw new ToolError(`${from} and ${to} are already wired together.`);
+      }
+      const id = nextId('w', ws.wires);
+      const { netOf } = buildNets(ws);
+      const index = terminalIndex(ws);
+      const roles = [from, to].flatMap((ref) => netOf(ref).terminals.map((t) => index.get(t)!.terminal.role));
+      const auto = (['gnd', '12v', '5v', '3v3', 'vin'] as PinRole[]).find((r) => roles.includes(r));
+      ws.wires[id] = {
+        id, from, to, by: actor,
+        color: color ?? (auto && WIRE_COLORS[auto]) ?? SIGNAL_COLORS[Object.keys(ws.wires).length % SIGNAL_COLORS.length]!,
+      };
+      const findings = checkCircuit(ws).filter((f) => f.severity !== 'info');
+      return {
+        summary: `Ligou ${placeOf(ws, from)} em ${placeOf(ws, to)}`,
+        touched: [from, to],
+        data: { wire: ws.wires[id], findings },
+      };
+    },
+  }),
+  tool({
+    name: 'disconnect',
+    title: 'Tirar um fio',
+    description: 'Remove one wire by id.',
+    input: z.object({ wire: z.string() }),
+    edits: true,
+    run: ({ ws }, { wire: id }) => {
+      const wire = ws.wires[id];
+      if (!wire) throw new ToolError(`There is no wire "${id}". Wires: ${Object.keys(ws.wires).join(', ') || 'none'}.`);
+      delete ws.wires[id];
+      return { summary: `Tirou o fio de ${placeOf(ws, wire.from)} para ${placeOf(ws, wire.to)}`, touched: [wire.from, wire.to] };
+    },
+  }),
+  tool({
+    name: 'point_at',
+    title: 'Apontar pinos',
+    description: 'Point at one or more terminals in the 3D view, live, each with a short message beside it. Replaces what you were pointing at unless "keep" is true. Write messages in the language the user speaks, under 80 characters.',
+    input: z.object({
+      targets: z.array(z.object({ terminal: terminalRef, message: z.string().max(120).optional() })).min(1).max(12),
+      keep: z.boolean().default(false),
+      focus: z.boolean().default(false).describe('Also fly the camera to the first target.'),
+    }),
+    run: ({ ws, actor }, { targets, keep, focus }) => {
+      targets.forEach((t) => findTerminal(ws, t.terminal));
+      const refs = new Set(targets.map((t) => t.terminal));
+      const kept = ws.pointers.filter((p) => !refs.has(p.terminal) && (keep || p.by !== actor));
+      const added = targets.map((t) => ({ id: `${actor}:${t.terminal}`, terminal: t.terminal, message: t.message, by: actor }));
+      ws.pointers = [...kept, ...added];
+      if (focus) ws.view = { name: 'focus', target: targets[0]!.terminal, seq: ws.view.seq + 1 };
+      return {
+        summary: `Apontou ${targets.map((t) => labelOf(ws, t.terminal)).join(', ')}`,
+        touched: [...refs],
+        data: { pins: targets.map((t) => pinInfo(ws, t.terminal)) },
+      };
+    },
+  }),
+  tool({
+    name: 'clear_pointers',
+    title: 'Parar de apontar',
+    description: 'Remove every pointer from the view.',
+    input: z.object({}),
+    run: ({ ws }) => {
+      ws.pointers = [];
+      return { summary: 'Limpou os apontamentos' };
+    },
+  }),
+  tool({
+    name: 'trace_net',
+    title: 'Seguir a ligação',
+    description: 'Everything electrically joined to a terminal, through wires, breadboard strips and legs. Highlights it in the view.',
+    input: z.object({ terminal: terminalRef }),
+    run: ({ ws, actor }, { terminal }) => {
+      findTerminal(ws, terminal);
+      const index = terminalIndex(ws);
+      const net = buildNets(ws).netOf(terminal).terminals;
+      const ends = net.filter((ref) => index.get(ref)!.terminal.role !== 'hole');
+      const shown = [...new Set([terminal, ...ends])].slice(0, 12);
+      ws.pointers = shown.map((ref) => ({ id: `${actor}:${ref}`, terminal: ref, by: actor }));
+      return { summary: `Seguiu a ligação de ${placeOf(ws, terminal)}`, touched: shown, data: { terminals: ends, holes: net.length - ends.length } };
+    },
+  }),
+  tool({
+    name: 'sketch',
+    title: 'Desenhar na bancada',
+    description: 'Draw on the bench surface with light: a freehand path, an arrow, a circle or a short text. Points are [x, z] millimetres. A circle takes its centre and a point on its edge. An arrow points at its last point. Text takes one point.',
+    input: z.object({
+      shape: z.enum(['path', 'arrow', 'circle', 'text']),
+      points: z.array(point).min(1).max(400),
+      text: z.string().max(60).optional(),
+    }),
+    edits: true,
+    run: ({ ws, actor }, { shape, points, text }) => {
+      if (shape !== 'text' && points.length < 2) throw new ToolError(`A ${shape} needs at least two points.`);
+      if (shape === 'text' && !text) throw new ToolError('A text sketch needs "text".');
+      const id = nextId('s', ws.sketches);
+      ws.sketches[id] = { id, shape, points, text, by: actor };
+      return { summary: text ? `Escreveu "${text}"` : 'Desenhou na bancada', touched: [id], data: { id } };
+    },
+  }),
+  tool({
+    name: 'erase_sketch',
+    title: 'Apagar desenho',
+    description: 'Erase one sketch by id, or all of them when no id is given.',
+    input: z.object({ sketch: z.string().optional() }),
+    edits: true,
+    run: ({ ws }, { sketch }) => {
+      if (sketch && !ws.sketches[sketch]) throw new ToolError(`There is no sketch "${sketch}".`);
+      if (sketch) delete ws.sketches[sketch];
+      else ws.sketches = {};
+      return { summary: sketch ? 'Apagou um desenho' : 'Apagou os desenhos' };
+    },
+  }),
+  tool({
+    name: 'check_circuit',
+    title: 'Checar o circuito',
+    description: 'Look for mistakes that damage parts: shorts, 5 V on a logic pin, a LED with no resistor, a motor on a pin, flash and boot pins. It is a list of known mistakes, not a simulation. Run it before you tell the user to power anything.',
+    input: z.object({}),
+    readOnly: true,
+    run: ({ ws }) => {
+      const findings = checkCircuit(ws);
+      const bad = findings.filter((f) => f.severity !== 'info').length;
+      return {
+        summary: bad ? `Checou o circuito: ${bad} ${bad === 1 ? 'problema' : 'problemas'}` : 'Checou o circuito: nenhum erro conhecido',
+        touched: findings.flatMap((f) => f.terminals),
+        data: { findings },
+      };
+    },
+  }),
+  tool({
+    name: 'set_pin_status',
+    title: 'Conferir um pino',
+    description: 'Record how a pin compares with the real board. "seen": its label was read in a photo. "mismatch": the real board disagrees, with a note on what it says. Only the user can mark a pin "verified".',
+    input: z.object({
+      terminal: terminalRef,
+      status: z.enum(['source', 'seen', 'verified', 'mismatch']),
+      note: z.string().max(160).optional(),
+    }),
+    edits: true,
+    run: ({ ws, actor }, { terminal, status, note }) => {
+      const { part } = findTerminal(ws, terminal);
+      if (part.kind === 'breadboard-400') throw new ToolError('Breadboard holes have no status.');
+      if (status === 'verified' && actor !== 'human') {
+        throw new ToolError('Only the user can verify a pin, with the real board in hand. Ask them to read the label and press "Conferi" on the pin.');
+      }
+      ws.pinStatus[terminal] = { status, note, by: actor };
+      const words = { source: 'voltou para não conferido', seen: 'foi visto em foto', verified: 'foi conferido na placa', mismatch: 'é diferente na placa' };
+      return { summary: `${labelOf(ws, terminal)} ${words[status]}`, touched: [terminal], data: pinInfo(ws, terminal) };
+    },
+  }),
+  tool({
+    name: 'set_view',
+    title: 'Mudar a câmera',
+    description: 'Move the camera: "top", "iso", "bottom" (the underside, mirrored as in real life) or "focus" on a terminal or part.',
+    input: z.object({
+      view: z.enum(['iso', 'top', 'bottom', 'focus']),
+      target: z.string().optional().describe('Terminal or part id. Required for "focus".'),
+    }),
+    run: ({ ws }, { view, target }) => {
+      if (view === 'focus' && !target) throw new ToolError('"focus" needs a target.');
+      if (target) {
+        if (target.includes('.')) terminalPoint(ws, target);
+        else if (!ws.parts[target]) throw new ToolError(`There is no part "${target}".`);
+      }
+      ws.view = { name: view, target, seq: ws.view.seq + 1 };
+      const words = { iso: 'em perspectiva', top: 'de cima', bottom: 'por baixo', focus: `de perto` };
+      return { summary: `Olhou ${words[view]}` };
+    },
+  }),
+  tool({
+    name: 'set_hologram',
+    title: 'Trocar entre sólido e holograma',
+    description: 'How much of the scene is a see-through hologram, from 0 (solid) to 1 (all hologram). Values between cut the scene with a scan plane.',
+    input: z.object({ amount: z.number().min(0).max(1) }),
+    run: ({ ws }, { amount }) => {
+      ws.hologram = amount;
+      return { summary: amount > 0.5 ? 'Passou para holograma' : 'Voltou para sólido' };
+    },
+  }),
+  tool({
+    name: 'capture_view',
+    title: 'Ver a tela',
+    description: 'A picture of the 3D view exactly as the user sees it now. Needs the UI open in a browser.',
+    input: z.object({}),
+    readOnly: true,
+    run: async ({ host }) => {
+      if (!host.capture) throw new ToolError('No UI is open, so there is nothing to capture. Ask the user to open the bench in the browser.');
+      return { summary: 'Olhou a tela', image: { data: await host.capture(), mimeType: 'image/png' } };
+    },
+  }),
+  tool({
+    name: 'undo',
+    title: 'Desfazer',
+    description: 'Undo the last change to the bench, whoever made it.',
+    input: z.object({}),
+    run: ({ history }) => {
+      const what = history.undo();
+      if (!what) throw new ToolError('Nothing to undo.');
+      return { summary: `Desfez: ${what}` };
+    },
+  }),
+  tool({
+    name: 'redo',
+    title: 'Refazer',
+    description: 'Redo the change that was just undone.',
+    input: z.object({}),
+    run: ({ history }) => {
+      const what = history.redo();
+      if (!what) throw new ToolError('Nothing to redo.');
+      return { summary: `Refez: ${what}` };
+    },
+  }),
+  tool({
+    name: 'clear_workspace',
+    title: 'Limpar a bancada',
+    description: 'Start over with just the board. Can be undone. Ask the user first when the bench holds their work.',
+    input: z.object({}),
+    edits: true,
+    run: ({ ws }) => {
+      const board = Object.values(ws.parts).find((p) => p.kind === 'nodemcu-v3');
+      ws.parts = board ? { [board.id]: board } : {};
+      ws.wires = {};
+      ws.sketches = {};
+      ws.pointers = [];
+      return { summary: 'Limpou a bancada' };
+    },
+  }),
+];
+
+export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
+export const snapToGrid = snap;
