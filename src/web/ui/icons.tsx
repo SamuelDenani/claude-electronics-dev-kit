@@ -18,6 +18,7 @@ export const PART_ICONS: Record<string, ReactNode> = {
   'pc-psu': <Svg><rect x="3" y="5" width="18" height="14" rx="1.5" /><circle cx="9.5" cy="12" r="4" /><path d="M16.5 9.5v0M16.5 12v0M16.5 14.5v0" /></Svg>,
 };
 
+export const CircuitIcon = () => <Svg><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M3 10h4M3 14h4M17 10h4M17 14h4M10 3v4M14 3v4M10 17v4M14 17v4" /></Svg>;
 export const PlugIcon = () => <Svg><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5" /></Svg>;
 export const PlayIcon = () => <Svg><path d="M8 5l11 7-11 7z" /></Svg>;
 export const PenIcon = () => <Svg><path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM13.5 7.5l3 3" /></Svg>;

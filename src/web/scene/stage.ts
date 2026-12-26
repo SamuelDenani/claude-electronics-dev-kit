@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { defOf, terminalPoint, baseHeight, snapPlacement, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
+import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
 import { buildMat, studioEnvironment } from './mat.js';
 import { FONT, LIGHT, holoFill, setScan } from './materials.js';
-import { nearestTerminal, onPlane, pick, project, type PickScene, type Selection } from './pick.js';
+import { cursorPlacement, nearestTerminal, onPlane, pick, project, type PickScene, type Selection } from './pick.js';
 import { buildPart } from './parts.js';
 import { WireView, wireCurve } from './wires.js';
 
@@ -19,10 +19,14 @@ export interface StageCallbacks {
   onConnect(from: string, to: string): void;
   onMove(part: string, x: number, z: number): void;
   onSketch(points: [number, number][]): void;
+  /** A part from the menu is stuck to the cursor, or no longer is. */
+  onPlacing(placing?: Placing): void;
+  onPlace(kind: string, position: [number, number], rotation: Part['rotation']): void;
   onFrame(): void;
 }
 
 export type { Selection };
+export interface Placing { kind: string; fits: boolean }
 
 interface PartView { part: Part; key: string; group: THREE.Group; target: THREE.Vector3; settle: number }
 
@@ -58,10 +62,13 @@ export class Stage {
   private width = 1;
   private height = 1;
   private inset = { left: 0, right: 0, top: 0, bottom: 0 };
-  private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'idle'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
+  /** Last place the pointer was seen on the canvas. */
+  private pointer?: { x: number; y: number };
+  private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'place'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
   selection?: Selection;
   mode: StageMode = 'select';
   hover?: string;
+  private placing?: { part: Part; group: THREE.Group; fits: boolean; at?: [number, number] };
 
   constructor(private canvas: HTMLCanvasElement, private panels: () => GlassPanel[], private on: StageCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -329,6 +336,60 @@ export class Stage {
     return this.ws ? pick(this.pickScene, x, y, radius) : undefined;
   }
 
+  // --- placing -----------------------------------------------------------------------------------------------
+
+  /** Holds a new part to the cursor until a click lets it go. `from` is where the pointer is now. */
+  startPlacing(kind: string, from?: { clientX: number; clientY: number }): void {
+    this.cancelPlacing();
+    const part: Part = { id: 'held', kind, label: '', x: 0, z: 0, rotation: 0, params: { ...CATALOG[kind]!.defaults } };
+    const group = buildPart(part);
+    group.visible = false;
+    this.scene.add(group);
+    this.placing = { part, group, fits: true };
+    this.canvas.style.cursor = 'copy';
+    this.on.onPlacing({ kind, fits: true });
+    if (from) {
+      const r = this.canvas.getBoundingClientRect();
+      this.movePlacing(from.clientX - r.left, from.clientY - r.top);
+    }
+  }
+
+  cancelPlacing(): void {
+    if (!this.placing) return;
+    this.scene.remove(this.placing.group);
+    this.placing = undefined;
+    this.canvas.style.cursor = 'grab';
+    this.on.onPlacing(undefined);
+    this.wake();
+  }
+
+  rotatePlacing(): void {
+    const held = this.placing;
+    if (!held) return;
+    held.part.rotation = ((held.part.rotation + 90) % 360) as Part['rotation'];
+    held.group.rotation.y = -THREE.MathUtils.degToRad(held.part.rotation);
+    if (this.pointer) this.movePlacing(this.pointer.x, this.pointer.y);
+    this.wake();
+  }
+
+  private movePlacing(x: number, y: number): void {
+    this.pointer = { x, y };
+    const held = this.placing;
+    const landing = held && this.ws && cursorPlacement(this.pickScene, held.part, x, y);
+    if (!held || !landing) return;
+    const { part, fits } = landing;
+    held.at = [part.x, part.z];
+    // Held up in the air while it has nowhere to go.
+    held.group.position.set(part.x, baseHeight(this.ws!, part) + (fits ? 0 : 12), part.z);
+    held.group.visible = true;
+    this.canvas.style.cursor = fits ? 'copy' : 'not-allowed';
+    if (fits !== held.fits) {
+      held.fits = fits;
+      this.on.onPlacing({ kind: held.part.kind, fits });
+    }
+    this.wake();
+  }
+
   // --- input -------------------------------------------------------------------------------------------------
 
   private bindInput(): void {
@@ -344,7 +405,9 @@ export class Stage {
       this.drag = { kind: 'orbit', startX: x, startY: y, moved: false };
       // A modifier always means the camera (Shift pans), whatever is under the pointer.
       const camera = e.shiftKey || e.altKey || e.metaKey || e.ctrlKey;
-      if (this.mode === 'pen') {
+      if (this.placing) {
+        this.drag.kind = 'place';
+      } else if (this.mode === 'pen') {
         this.drag.kind = 'pen';
         this.drag.points = [];
       } else if (!camera) {
@@ -362,7 +425,7 @@ export class Stage {
           this.drag.offset = p ? new THREE.Vector3(view.part.x - p.x, 0, view.part.z - p.z) : new THREE.Vector3();
         }
       }
-      this.controls.enabled = this.drag.kind === 'orbit';
+      this.controls.enabled = this.drag.kind === 'orbit' || this.drag.kind === 'place';
       if (!this.controls.enabled) this.canvas.setPointerCapture(e.pointerId);
       this.wake();
     }, { capture: true });
@@ -371,7 +434,10 @@ export class Stage {
       if (!e.isPrimary) return;
       const { x, y } = at(e);
       const drag = this.drag;
+      this.pointer = { x, y };
+      if (this.placing) this.movePlacing(x, y);
       if (!drag) {
+        if (this.placing) return;
         if (e.pointerType !== 'touch' && this.mode === 'select') this.pointAt(x, y);
         return;
       }
@@ -398,7 +464,13 @@ export class Stage {
         return;
       }
       if (!drag.moved) {
-        if (drag.kind !== 'pen') this.on.onSelect(drag.target);
+        if (drag.kind === 'place') {
+          this.movePlacing(x, y);
+          const held = this.placing!;
+          if (!held.fits || !held.at) return;
+          this.cancelPlacing();
+          this.on.onPlace(held.part.kind, held.at, held.part.rotation);
+        } else if (drag.kind !== 'pen') this.on.onSelect(drag.target);
         return;
       }
       if (drag.kind === 'wire' && drag.over) this.on.onConnect(drag.from!, drag.over);

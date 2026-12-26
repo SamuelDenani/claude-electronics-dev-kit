@@ -2,14 +2,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { CATALOG, POTENTIOMETER_SCRIPT, type Actor } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
 import { LocalClient } from '../client/local.js';
-import { Stage, type Selection, type StageMode } from '../scene/stage.js';
+import { Stage, type Placing, type Selection, type StageMode } from '../scene/stage.js';
 import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
-import { Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
+import { CircuitIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
 
-const TRAY = ['breadboard-400', 'potentiometer', 'resistor', 'led', 'ldr', 'relay-2ch', 'dc-motor', 'pc-psu', 'nodemcu-v3'];
+const MENU = [
+  { id: 'proto', name: 'Prototipagem', icon: PART_ICONS['breadboard-400'], kinds: ['breadboard-400', 'pc-psu'] },
+  { id: 'components', name: 'Componentes', icon: PART_ICONS.resistor, kinds: ['resistor', 'potentiometer', 'led', 'ldr', 'relay-2ch', 'dc-motor'] },
+  { id: 'circuits', name: 'Circuitos', icon: <CircuitIcon />, kinds: [] },
+  { id: 'boards', name: 'Placas', icon: PART_ICONS['nodemcu-v3'], kinds: ['nodemcu-v3'] },
+];
 const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 
 /** Free area of the canvas, in CSS pixels, measured from where the panels sit. */
@@ -57,6 +62,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const [error, setError] = useState<string>();
   const [help, setHelp] = useState(false);
   const [playing, setPlaying] = useState<AbortController>();
+  const [menu, setMenu] = useState<string>();
+  const [placing, setPlacing] = useState<Placing>();
 
   const run = useCallback((tool: string, input?: unknown) => {
     client.call(tool, input).then(
@@ -79,6 +86,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       onConnect: (from, to) => run('connect', { from, to }),
       onMove: (part, x, z) => run('move_part', { part, position: [x, z] }),
       onSketch: (points) => run('sketch', { shape: 'path', points }),
+      onPlacing: setPlacing,
+      onPlace: (kind, position, rotation) => run('add_part', { kind, position, rotation }),
       onFrame: () => overlay.current?.place(s, size.current),
     });
     stage.current = s;
@@ -124,11 +133,16 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection?.type === 'wire') run('disconnect', { wire: selection.id });
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection?.type === 'part') run('remove_part', { part: selection.id });
-      else if (e.key === 'Escape') { select(undefined); setMode('select'); if (ws.pointers.length) run('clear_pointers'); }
+      else if (e.key.toLowerCase() === 'r' && !mod) stage.current!.rotatePlacing();
+      else if (e.key === 'Escape') {
+        if (placing) stage.current!.cancelPlacing();
+        else if (menu) setMenu(undefined);
+        else { select(undefined); setMode('select'); if (ws.pointers.length) run('clear_pointers'); }
+      }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [run, select, selection, ws.pointers.length]);
+  }, [run, select, selection, ws.pointers.length, menu, placing]);
 
   const play = async () => {
     if (!(client instanceof LocalClient)) return;
@@ -141,9 +155,18 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     setPlaying(undefined);
   };
 
+  const hold = (kind: string, e: React.MouseEvent) => {
+    setMenu(undefined);
+    setMode('select');
+    // From the keyboard there is no cursor to stick to, so the part goes to a free spot.
+    if (e.detail === 0) run('add_part', { kind });
+    else stage.current!.startPlacing(kind, e);
+  };
+
   const view = ws.view.name === 'focus' ? undefined : ws.view.name;
   return (
-    <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}>
+    <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}
+      onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.tray')) setMenu(undefined); }}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Arraste para girar, role para aproximar." />
       <Overlay ws={ws} hover={hover} handle={overlay} />
 
@@ -174,15 +197,33 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
 
       <footer className="dock" data-glass="bar">
         <div className="tray" role="toolbar" aria-label="Peças">
-          {TRAY.map((kind) => (
-            <button key={kind} onClick={() => run('add_part', { kind })} aria-label={`Pôr ${CATALOG[kind]!.short}`} title={CATALOG[kind]!.short}>
-              {PART_ICONS[kind]}
-              <span>{CATALOG[kind]!.short}</span>
-            </button>
+          {MENU.map((group) => (
+            <div key={group.id} className="group">
+              <button className="cat" aria-expanded={menu === group.id} aria-haspopup="true" title={group.name} aria-label={group.name}
+                onClick={() => { stage.current!.cancelPlacing(); setMenu(menu === group.id ? undefined : group.id); }}>
+                {group.icon}
+                <span>{group.name}</span>
+              </button>
+              {menu === group.id && (
+                <div className="flyout" data-glass="panel" role="group" aria-label={group.name}>
+                  <h2>{group.name}</h2>
+                  {group.kinds.length === 0 ? <p>Ainda não há circuitos aqui.</p> : (
+                    <div className="kinds">
+                      {group.kinds.map((kind) => (
+                        <button key={kind} onClick={(e) => hold(kind, e)} aria-label={`Pôr ${CATALOG[kind]!.short}`}>
+                          {PART_ICONS[kind]}
+                          <span>{CATALOG[kind]!.short}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ))}
         </div>
         <div className="actions">
-          <button className="pen" aria-pressed={mode === 'pen'} onClick={() => setMode(mode === 'pen' ? 'select' : 'pen')} title="Desenhar"><PenIcon /><span>Desenhar</span></button>
+          <button className="pen" aria-pressed={mode === 'pen'} onClick={() => { stage.current!.cancelPlacing(); setMode(mode === 'pen' ? 'select' : 'pen'); }} title="Desenhar"><PenIcon /><span>Desenhar</span></button>
           {client instanceof LocalClient
             ? <button className="solid" onClick={() => void play()} title={playing ? 'Parar' : 'Ver o Claude montar'}><PlayIcon /><span>{playing ? 'Parar' : 'Ver o Claude montar'}</span></button>
             : <button className="solid" onClick={() => setHelp(!help)} title="Conectar o Claude"><PlugIcon /><span>Conectar o Claude</span></button>}
@@ -190,6 +231,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       </footer>
 
       <div className="toasts">
+        {placing && (
+          <p className="placing" role="status" data-glass="callout">
+            {placing.fits ? `Clique para pôr ${CATALOG[placing.kind]!.short}. R gira, Esc cancela.` : 'Aí não cabe. Escolha outro lugar, R gira, Esc cancela.'}
+          </p>
+        )}
         {error && <p className="error" role="alert" data-glass="callout">{error}</p>}
         {help && <ConnectHelp close={() => setHelp(false)} />}
       </div>
