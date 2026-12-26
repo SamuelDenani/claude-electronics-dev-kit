@@ -5,6 +5,7 @@ import {
   ToolError, defOf, findTerminal, freeSpot, holesUnder, occupiedHoles, overlapping, positionForHole, snap, terminalPoint,
 } from './geometry.js';
 import { checkRefs, link } from './refs.js';
+import { mainsWires } from './mains.js';
 import { buildNets, terminalIndex } from './nets.js';
 import type { Actor, Part, PinRole, Workspace } from './types.js';
 
@@ -51,6 +52,8 @@ const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal
 const point = z.tuple([z.number(), z.number()]).describe('[x, z] in millimetres on the bench. x grows right, z grows toward the viewer.');
 
 const WIRE_COLORS: Partial<Record<PinRole, string>> = { '3v3': '#e5484d', '5v': '#e5484d', '12v': '#f2c14e', gnd: '#565e64', vin: '#e5484d' };
+/** Darker than any jumper colour. These are the bench's colours, not the colours of the real cable. */
+const MAINS_COLORS = { line: '#7a3b12', neutral: '#1f4fc4' };
 const SIGNAL_COLORS = ['#f2a65a', '#6fb7ff', '#8fd694', '#d9c7ff', '#f4f1ea'];
 
 const nextId = (prefix: string, taken: Record<string, unknown>) => {
@@ -252,7 +255,7 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'connect',
     title: 'Ligar um fio',
-    description: 'Run a jumper wire between two terminals. The colour follows the net when you leave it out: red for supply, grey for ground.',
+    description: 'Run a jumper wire between two terminals. The colour follows the net when you leave it out: red for supply, grey for ground, thick brown or blue for mains.',
     input: z.object({
       from: terminalRef,
       to: terminalRef,
@@ -280,6 +283,8 @@ export const TOOLS: Tool[] = [
         id, from, to, by: actor,
         color: color ?? (auto && WIRE_COLORS[auto]) ?? SIGNAL_COLORS[Object.keys(ws.wires).length % SIGNAL_COLORS.length]!,
       };
+      const mains = mainsWires(ws).get(id);
+      if (mains && !color) ws.wires[id].color = MAINS_COLORS[mains];
       const findings = checkCircuit(ws).filter((f) => f.severity !== 'info');
       return {
         summary: `Ligou ${pinLink(ws, from)} com ${pinLink(ws, to)}`,
@@ -392,7 +397,7 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'check_circuit',
     title: 'Checar o circuito',
-    description: 'Look for mistakes that damage parts: shorts, 5 V on a logic pin, a LED with no resistor, a motor on a pin, flash and boot pins. It is a list of known mistakes, not a simulation. Run it before you tell the user to power anything.',
+    description: 'Look for mistakes that damage parts: shorts, 5 V on a logic pin, a LED with no resistor, a motor on a pin, flash and boot pins, and mains wiring in every relay position. It is a list of known mistakes, not a simulation. Run it before you tell the user to power anything.',
     input: z.object({}),
     readOnly: true,
     run: ({ ws }) => {

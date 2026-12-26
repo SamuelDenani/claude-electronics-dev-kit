@@ -5,6 +5,7 @@ export type Actor = 'human' | 'agent';
 export type PinRole =
   | '3v3' | '5v' | '12v' | 'vin' | 'gnd'
   | 'gpio' | 'adc' | 'flash' | 'control'
+  | 'line' | 'neutral'
   | 'passive' | 'hole';
 
 /**

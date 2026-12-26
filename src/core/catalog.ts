@@ -126,6 +126,11 @@ const screw = (id: string, x: number, z: number, y: number, role: PinRole, detai
   id, label: id, x, z, y, role, detail,
 });
 
+const mainsLead = (id: string, label: string, x: number, z: number, role: PinRole, detail: string): TerminalDef => ({
+  id, label, x, z, y: 4, role, detail, status: 'source',
+  warning: 'Tensão de rede, 127 ou 220 V. Ligue só com o plugue fora da tomada.',
+});
+
 const relayPin = (id: string, label: string, x: number, role: PinRole, detail: string): TerminalDef => ({
   id, label, x, z: 22.5, y: 8, role, detail, status: 'seen',
 });
@@ -242,6 +247,34 @@ const DEFINITIONS: PartDef[] = [
       'Pinos lidos numa foto. A ordem dos parafusos (COM, NA, NF) não foi conferida, e a ligação interna entre os dois VCC e os dois GND é a usual deste módulo.',
   },
   {
+    kind: 'mains-plug',
+    name: 'Tomada (plugue com cabo)',
+    short: 'Tomada',
+    size: { w: 28, d: 66, h: 20 },
+    terminals: [
+      mainsLead('L', 'Fase', -5, 30, 'line', 'Ponta do cabo ligada na fase da rede'),
+      mainsLead('N', 'Neutro', 5, 30, 'neutral', 'Ponta do cabo ligada no neutro da rede'),
+    ],
+    internalNets: [],
+    mountable: false,
+    confidence: 'Desenho genérico. Qual ponta do cabo é a fase não foi conferido.',
+  },
+  {
+    kind: 'ac-fan-motor',
+    name: 'Motor de ventilador AC, 3 velocidades',
+    short: 'Ventilador AC',
+    size: { w: 70, d: 82, h: 66 },
+    terminals: [
+      mainsLead('N', 'Neutro', -18, 38, 'passive', 'Comum dos enrolamentos. Cor do fio não conferida'),
+      mainsLead('A', 'Velocidade A', -6, 38, 'passive', 'Uma das três velocidades. Cor do fio não conferida'),
+      mainsLead('B', 'Velocidade B', 6, 38, 'passive', 'Uma das três velocidades. Cor do fio não conferida'),
+      mainsLead('C', 'Velocidade C', 18, 38, 'passive', 'Uma das três velocidades. Cor do fio não conferida'),
+    ],
+    internalNets: [],
+    mountable: false,
+    confidence: 'Motor genérico. A cor real dos fios e qual é cada velocidade não foram conferidas.',
+  },
+  {
     kind: 'pc-psu',
     name: 'Fonte de PC',
     short: 'Fonte de PC',
@@ -272,4 +305,6 @@ export const ID_PREFIX: Record<string, string> = {
   'dc-motor': 'motor',
   'relay-2ch': 'relay',
   'pc-psu': 'psu',
+  'mains-plug': 'plug',
+  'ac-fan-motor': 'fan',
 };

@@ -78,7 +78,7 @@ function Pin({ ws, id, select, run }: Props & { id: string }) {
       {status && (
         <section className={`status is-${status}`}>
           <h3>{status === 'verified' ? 'Conferido' : status === 'mismatch' ? 'Diferente' : 'Falta conferir'}</h3>
-          <p>{STATUS[status]}</p>
+          <p>{status === 'source' && !onBoard ? 'Ninguém conferiu isto na peça real ainda.' : STATUS[status]}</p>
           <div className="row">
             {status !== 'verified' && <button className="solid" onClick={() => run('set_pin_status', { terminal: id, status: 'verified' })}>Conferi na placa</button>}
             {status !== 'mismatch' && <button onClick={() => run('set_pin_status', { terminal: id, status: 'mismatch' })}>É diferente</button>}

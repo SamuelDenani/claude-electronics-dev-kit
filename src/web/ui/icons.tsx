@@ -15,6 +15,8 @@ export const PART_ICONS: Record<string, ReactNode> = {
   ldr: <Svg><circle cx="12" cy="9.5" r="6.5" /><path d="M8.6 7h6.8M15.4 9.5H8.6M8.6 12h6.8M10 16v5.5M14 16v5.5" /></Svg>,
   'dc-motor': <Svg><rect x="6.5" y="4" width="11" height="13" rx="2" /><path d="M12 4V1.5M9.5 17v4.5M14.5 17v4.5" /></Svg>,
   'relay-2ch': <Svg><rect x="3" y="3" width="18" height="18" rx="1.5" /><rect x="5.6" y="6" width="5.4" height="8" /><rect x="13" y="6" width="5.4" height="8" /><path d="M9 18v0M12 18v0M15 18v0" /></Svg>,
+  'mains-plug': <Svg><path d="M9 2.5V7M15 2.5V7M7 7h10v5a5 5 0 0 1-10 0zM12 17v4.5" /></Svg>,
+  'ac-fan-motor': <Svg><circle cx="12" cy="10" r="7.5" /><circle cx="12" cy="10" r="1.6" /><path d="M7.5 17v4.5M10.5 17.5v4M13.5 17.5v4M16.5 17v4.5" /></Svg>,
   'pc-psu': <Svg><rect x="3" y="5" width="18" height="14" rx="1.5" /><circle cx="9.5" cy="12" r="4" /><path d="M16.5 9.5v0M16.5 12v0M16.5 14.5v0" /></Svg>,
 };
 

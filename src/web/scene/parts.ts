@@ -197,6 +197,55 @@ function buildRelay(): THREE.Group {
   return b.finish();
 }
 
+/** A tag on the mat beside each stripped end, since the cable colours are not known. */
+function leadTags(b: PartBuilder, kind: string, short: Record<string, string>, side: (x: number) => number): void {
+  for (const t of CATALOG[kind]!.terminals) {
+    const x = t.x + side(t.x) * 5.6;
+    b.box(7, 1, 7, solid(0xe9ebe6, 0.7), x, 0, t.z - 5, 0.3, false);
+    b.decal(7, 7, label(short[t.id]!, 7, 7, '#15171a', 0.8), x, 1.05, t.z - 5);
+  }
+}
+
+const insulation = () => solid(0x55595e, 0.6);
+
+function buildPlug(): THREE.Group {
+  const b = new PartBuilder();
+  const body = solid(0x222427, 0.5);
+  b.box(28, 16, 20, body, 0, 0, -12, 3);
+  for (const x of [-9.5, 9.5]) b.cylinder(2, 14, tin(), x, 8, -28, 'z', 24);
+  b.cylinder(4.5, 7, body, 0, 8, 1, 'z', 24);
+  b.box(10, 5, 14, insulation(), 0, 1.5, 9, 1.5);
+  for (const t of CATALOG['mains-plug']!.terminals) {
+    b.cylinder(1.6, 14, insulation(), t.x, t.y, 22, 'z', 16);
+    b.cylinder(0.7, 3, tin(), t.x, t.y, t.z, 'z', 12);
+  }
+  leadTags(b, 'mains-plug', { L: 'F', N: 'N' }, Math.sign);
+  return b.finish();
+}
+
+function buildFan(): THREE.Group {
+  const b = new PartBuilder();
+  const y = 33;
+  // Laminated stator between two die cast caps, shaft to the back.
+  b.cylinder(32, 24, solid(0x6d7378, 0.55, 0.8), 0, y, -13, 'z', 64);
+  for (const z of [-28, 2]) b.cylinder(27, 6, solid(0xb9bec1, 0.45, 1), 0, y, z, 'z', 64);
+  b.cylinder(7, 5, steel(), 0, y, -33.5, 'z', 32);
+  b.cylinder(3, 12, solid(0xe2e5e7, 0.18, 1), 0, y, -40, 'z', 24);
+  for (const x of [-20, 20]) b.box(8, 12, 30, blackPlastic(), x, 0, -13, 0.8);
+  for (const t of CATALOG['ac-fan-motor']!.terminals) {
+    b.cylinder(1.5, 32, insulation(), t.x, t.y, 21, 'z', 16);
+    b.cylinder(1.5, y - t.y - 26, insulation(), t.x, t.y, 5, 'y', 16);
+    b.cylinder(0.7, 3, tin(), t.x, t.y, t.z, 'z', 12);
+    if (t.id === 'N') continue;
+    // Heat shrink over an end with no wire. The stage hides it once something is connected.
+    const cap = b.cylinder(2.3, 9, solid(0xf2c14e, 0.5), t.x, t.y, t.z - 1, 'z', 20);
+    cap.userData.holo = false;
+    cap.name = `cap-${t.id}`;
+  }
+  leadTags(b, 'ac-fan-motor', { N: 'N', A: 'A', B: 'B', C: 'C' }, () => 1);
+  return b.finish();
+}
+
 function buildPsu(): THREE.Group {
   const b = new PartBuilder();
   b.box(46, 22, 30, solid(0x8d9396, 0.45, 0.85), 0, 0, 0, 1);
@@ -222,6 +271,8 @@ export function buildPart(part: Part): THREE.Group {
     case 'dc-motor': return buildMotor();
     case 'relay-2ch': return buildRelay();
     case 'pc-psu': return buildPsu();
+    case 'mains-plug': return buildPlug();
+    case 'ac-fan-motor': return buildFan();
     default: return new THREE.Group();
   }
 }

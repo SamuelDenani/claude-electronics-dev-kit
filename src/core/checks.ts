@@ -1,3 +1,4 @@
+import { FAN_SPEEDS, isRelayScrew, relayStates, type RelayState } from './mains.js';
 import { buildNets, terminalIndex, type Net } from './nets.js';
 import type { Finding, PinRole, PinStatus, Workspace } from './types.js';
 
@@ -111,7 +112,57 @@ export function checkCircuit(ws: Workspace): Finding[] {
     }
   }
 
+  const relays = Object.values(ws.parts).filter((p) => p.kind === 'relay-2ch').length;
+  const when = ({ on }: RelayState) => {
+    if (!on.length) return '';
+    const names = on.map(({ part, channel }) => (relays > 1 ? `${channel} de ${ws.parts[part]!.label}` : `${channel}`));
+    return on.length > 1 ? `, com os relés ${names.join(' e ')} ligados` : `, com o relé ${names[0]} ligado`;
+  };
+  // The same mistake shows up in several relay positions, so it is told once, for the first one.
+  const told = new Set<string>();
+  const once = (rule: string, severity: Finding['severity'], key: string, message: string, terminals: string[]) => {
+    if (told.has(rule + key)) return;
+    told.add(rule + key);
+    add(rule, severity, message, terminals);
+  };
+  const states = relayStates(ws);
+  for (const state of states) {
+    for (const group of state.live) {
+      const of = (test: (hit: { kind: string; terminal: { id: string; role: PinRole } }) => boolean) =>
+        group.terminals.filter((ref) => test(index.get(ref)!));
+      const line = of((h) => h.terminal.role === 'line');
+      const neutral = of((h) => h.terminal.role === 'neutral');
+      if (group.line && group.neutral) {
+        once('mains-short', 'danger', line[0]! + neutral[0]!, `Curto na rede: Fase e Neutro juntos${when(state)}. Não ligue na tomada.`, [line[0]!, neutral[0]!]);
+      }
+      const low = of((h) => !['mains-plug', 'ac-fan-motor'].includes(h.kind) && !isRelayScrew(h.kind, h.terminal.id));
+      if (low.length) {
+        const pin = low.find((ref) => index.get(ref)!.terminal.role !== 'hole') ?? low[0]!;
+        const source = of((h) => ['mains-plug', 'ac-fan-motor'].includes(h.kind))[0]!;
+        once('mains-on-low-voltage', 'danger', pin, `Tensão da rede chegando em ${name(pin)}${when(state)}. Isso queima a placa e dá choque.`, [pin, source]);
+      }
+      if (group.neutral) {
+        const screws = of((h) => isRelayScrew(h.kind, h.terminal.id));
+        if (screws.length) {
+          once('neutral-through-relay', 'warning', screws[0]!, `O neutro passa pelo relé em ${name(screws[0]!)}. Ligue o neutro direto e deixe o relé cortar a fase.`, screws);
+        }
+      }
+    }
+    for (const fan of Object.values(ws.parts).filter((p) => p.kind === 'ac-fan-motor')) {
+      const powered = FAN_SPEEDS.map((id) => `${fan.id}.${id}`).filter((ref) => state.live.some((g) => g.line && g.terminals.includes(ref)));
+      if (powered.length > 1) {
+        once('fan-two-speeds', 'danger', fan.id, `${powered.map((ref) => index.get(ref)!.terminal.label).join(' e ')} com fase ao mesmo tempo${when(state)}. Isso queima o motor.`, powered);
+      }
+    }
+  }
+
   const wired = new Set(Object.values(ws.wires).flatMap((w) => [w.from, w.to]));
+  for (const fan of Object.values(ws.parts).filter((p) => p.kind === 'ac-fan-motor')) {
+    if (![...wired].some((ref) => ref.startsWith(`${fan.id}.`))) continue;
+    for (const ref of FAN_SPEEDS.map((id) => `${fan.id}.${id}`).filter((r) => !wired.has(r))) {
+      add('loose-lead', 'info', `${index.get(ref)!.terminal.label} está sem fio: isole a ponta. Ela pode ter tensão com o motor ligado.`, [ref]);
+    }
+  }
   const mismatched = [...wired].filter((ref) => ws.pinStatus[ref]?.status === 'mismatch');
   for (const ref of mismatched) {
     add('pin-mismatch', 'danger', `${name(ref)} foi marcado como diferente na sua placa. Não ligue antes de resolver.`, [ref]);
@@ -123,7 +174,7 @@ export function checkCircuit(ws: Workspace): Finding[] {
   });
   if (unverified.length) {
     const labels = unverified.map((ref) => index.get(ref)!.terminal.label).join(', ');
-    add('unverified-pins', 'info', `Falta conferir na sua placa: ${labels}. Leia o rótulo antes de encaixar o fio.`, unverified);
+    add('unverified-pins', 'info', `Falta conferir na peça real: ${labels}. Confira antes de ligar o fio.`, unverified);
   }
 
   const order = { danger: 0, warning: 1, info: 2 };

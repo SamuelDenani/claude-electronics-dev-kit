@@ -38,11 +38,11 @@ export class WireView {
   /** 0 to 1 while the wire is being laid. */
   growth = 1;
 
-  constructor(ws: Workspace, readonly wire: Wire) {
+  constructor(ws: Workspace, readonly wire: Wire, readonly mains = false) {
     const from = endFor(ws, wire.from);
     const to = endFor(ws, wire.to);
     this.curve = wireCurve(from.exit, to.exit, hash(wire.id));
-    const geometry = new THREE.TubeGeometry(this.curve, SEGMENTS, 0.78, 12);
+    const geometry = new THREE.TubeGeometry(this.curve, SEGMENTS, mains ? 1.5 : 0.78, 12);
     this.tube = new THREE.Mesh(geometry, solid(new THREE.Color(wire.color).getHex(), 0.42, 0, { clearcoat: 0.3 }));
     this.tube.castShadow = this.tube.receiveShadow = true;
     this.group.add(this.tube);
@@ -52,7 +52,7 @@ export class WireView {
     [from, to].forEach((end, i) => {
       const parts = end.housing
         ? [this.piece(new THREE.BoxGeometry(2.4, HOUSING, 2.4), blackPlastic(), end.point, HOUSING / 2 + 0.5), this.piece(new THREE.BoxGeometry(0.64, 2.4, 0.64), gold(), end.point, 0)]
-        : [this.piece(new THREE.CylinderGeometry(0.62, 0.62, 3, 12), tin(), end.point, 0.6)];
+        : [this.piece(new THREE.CylinderGeometry(mains ? 1.1 : 0.62, mains ? 1.1 : 0.62, 3, 12), tin(), end.point, 0.6)];
       if (i === 1) this.far = parts;
     });
     this.group.traverse((o) => { o.userData.wire = wire.id; });

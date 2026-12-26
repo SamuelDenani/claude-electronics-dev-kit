@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
+import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, mainsWires, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { fromMouseWheel, gestureOf } from './gestures.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
@@ -174,9 +174,19 @@ export class Stage {
       }
     }
 
+    // A loose speed lead of the fan wears its cap.
+    const wired = new Set(Object.values(ws.wires).flatMap((w) => [w.from, w.to]));
+    for (const [id, view] of this.parts) {
+      for (const t of defOf(view.part).terminals) {
+        const cap = view.group.getObjectByName(`cap-${t.id}`);
+        if (cap) cap.visible = !wired.has(`${id}.${t.id}`);
+      }
+    }
+
+    const mains = mainsWires(ws);
     for (const [id, view] of this.wires) {
       const wire = ws.wires[id];
-      const stale = !wire || wire.from !== view.wire.from || wire.to !== view.wire.to || wire.color !== view.wire.color
+      const stale = !wire || mains.has(id) !== view.mains || wire.from !== view.wire.from || wire.to !== view.wire.to || wire.color !== view.wire.color
         || JSON.stringify([terminalPoint(ws, wire.from), terminalPoint(ws, wire.to)]) !== view.group.userData.ends;
       if (stale) {
         this.scene.remove(view.group);
@@ -186,7 +196,7 @@ export class Stage {
     }
     for (const wire of Object.values(ws.wires)) {
       if (this.wires.has(wire.id)) continue;
-      const view = new WireView(ws, wire);
+      const view = new WireView(ws, wire, mains.has(wire.id));
       view.group.userData.ends = JSON.stringify([terminalPoint(ws, wire.from), terminalPoint(ws, wire.to)]);
       const isNew = !first && MOTION && event?.tool === 'connect';
       view.setGrowth(isNew ? 0 : 1);
