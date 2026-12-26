@@ -8,6 +8,7 @@ const D = 58;
 const TOP = NODEMCU_PCB_TOP;
 const THICKNESS = 1.6;
 const PX = 44;
+const HEADER_PINS = CATALOG['nodemcu-v3']!.terminals.filter((t) => t.id !== 'USB');
 
 /**
  * The printed side, as a canvas. For the underside the canvas is turned half a circle and x changes sign, which is
@@ -21,7 +22,7 @@ function silkscreen(under: boolean): THREE.CanvasTexture {
     g.fillStyle = g.strokeStyle = '#eef1ee';
     g.lineWidth = 0.16;
     const half = NODEMCU_ROW_SPACING / 2;
-    for (const pin of CATALOG['nodemcu-v3']!.terminals) {
+    for (const pin of HEADER_PINS) {
       const x = under ? -pin.x : pin.x;
       const side = Math.sign(x);
       write(g, pin.label, x - side * 1.75, pin.z + 0.08, 1.72, { align: side < 0 ? 'left' : 'right', weight: 700 });
@@ -68,7 +69,7 @@ export function buildNodeMcu(): THREE.Group {
   b.decal(W, D, silkscreen(true), 0, TOP - THICKNESS - 0.03, 0, { down: true, ghost: true });
 
   // Headers: plastic under the board, pins through it, solder on top.
-  const pins = CATALOG['nodemcu-v3']!.terminals.map((t) => [t.x, t.z] as const);
+  const pins = HEADER_PINS.map((t) => [t.x, t.z] as const);
   for (const side of [-1, 1]) {
     b.box(2.5, 2.5, 15 * PITCH, blackPlastic(), (side * NODEMCU_ROW_SPACING) / 2, TOP - THICKNESS - 2.5, -1);
   }

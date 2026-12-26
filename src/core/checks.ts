@@ -1,4 +1,4 @@
-import { FAN_SPEEDS, isRelayScrew, relayStates, type RelayState } from './mains.js';
+import { FAN_SPEEDS, isRelayScrew, relayStates, takesMains, type RelayState } from './mains.js';
 import { buildNets, terminalIndex, type Net } from './nets.js';
 import type { Finding, PinRole, PinStatus, Workspace } from './types.js';
 
@@ -135,7 +135,7 @@ export function checkCircuit(ws: Workspace): Finding[] {
       if (group.line && group.neutral) {
         once('mains-short', 'danger', line[0]! + neutral[0]!, `Curto na rede: Fase e Neutro juntos${when(state)}. Não ligue na tomada.`, [line[0]!, neutral[0]!]);
       }
-      const low = of((h) => !['mains-plug', 'ac-fan-motor'].includes(h.kind) && !isRelayScrew(h.kind, h.terminal.id));
+      const low = of((h) => !takesMains(h.kind, h.terminal.id));
       if (low.length) {
         const pin = low.find((ref) => index.get(ref)!.terminal.role !== 'hole') ?? low[0]!;
         const source = of((h) => ['mains-plug', 'ac-fan-motor'].includes(h.kind))[0]!;
@@ -154,6 +154,19 @@ export function checkCircuit(ws: Workspace): Finding[] {
         once('fan-two-speeds', 'danger', fan.id, `${powered.map((ref) => index.get(ref)!.terminal.label).join(' e ')} com fase ao mesmo tempo${when(state)}. Isso queima o motor.`, powered);
       }
     }
+  }
+
+  const unfused = relayStates(ws, false);
+  for (const charger of Object.values(ws.parts).filter((p) => p.kind === 'usb-charger')) {
+    // Either input may be the one on the line: a charger has no polarity.
+    const inputs = ['L', 'N'].map((id) => `${charger.id}.${id}`);
+    const fedBy = ({ live }: RelayState) => inputs.find((ref) => live.some((g) => g.line && g.terminals.includes(ref)));
+    const input = states.map(fedBy).find(Boolean);
+    if (input && !states.every(fedBy)) {
+      add('charger-switched', 'warning', `${charger.label} ligado depois do relé: desligaria junto com o motor. Tire a fase dele de antes do relé.`, [input]);
+    }
+    const bare = unfused.map(fedBy).find(Boolean);
+    if (bare) add('charger-unfused', 'warning', `${charger.label} sem fusível antes. Passe a fase pelo fusível.`, [bare]);
   }
 
   const wired = new Set(Object.values(ws.wires).flatMap((w) => [w.from, w.to]));

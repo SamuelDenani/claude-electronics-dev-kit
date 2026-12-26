@@ -7,14 +7,16 @@ const SEGMENTS = 72;
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 
-interface End { point: THREE.Vector3; exit: THREE.Vector3; housing: boolean }
+interface End { point: THREE.Vector3; exit: THREE.Vector3; housing: boolean; usb: boolean }
 
 function endFor(ws: Workspace, ref: string): End {
   const p = terminalPoint(ws, ref);
-  const kind = ws.parts[splitRef(ref).partId]!.kind;
-  const housing = kind === 'nodemcu-v3' || kind === 'breadboard-400' || (kind === 'relay-2ch' && p.y < 10);
+  const { partId, terminalId } = splitRef(ref);
+  const kind = ws.parts[partId]!.kind;
+  const usb = terminalId === 'USB';
+  const housing = (kind === 'nodemcu-v3' && !usb) || kind === 'breadboard-400' || (kind === 'relay-2ch' && p.y < 10);
   const point = new THREE.Vector3(p.x, p.y, p.z);
-  return { point, housing, exit: point.clone().add(new THREE.Vector3(0, housing ? HOUSING + 0.6 : 1.4, 0)) };
+  return { point, housing, usb, exit: point.clone().add(new THREE.Vector3(0, housing ? HOUSING + 0.6 : usb ? 1.7 : 1.4, 0)) };
 }
 
 export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0): THREE.CubicBezierCurve3 {
@@ -50,7 +52,9 @@ export class WireView {
     const ghost = new THREE.Line(centre, holoLine);
     this.group.add(ghost);
     [from, to].forEach((end, i) => {
-      const parts = end.housing
+      const parts = end.usb
+        ? [this.piece(new THREE.BoxGeometry(7, 3.4, 4.6), blackPlastic(), end.point, 0)]
+        : end.housing
         ? [this.piece(new THREE.BoxGeometry(2.4, HOUSING, 2.4), blackPlastic(), end.point, HOUSING / 2 + 0.5), this.piece(new THREE.BoxGeometry(0.64, 2.4, 0.64), gold(), end.point, 0)]
         : [this.piece(new THREE.CylinderGeometry(mains ? 1.1 : 0.62, mains ? 1.1 : 0.62, 3, 12), tin(), end.point, 0.6)];
       if (i === 1) this.far = parts;

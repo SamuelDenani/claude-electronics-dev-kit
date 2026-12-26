@@ -40,6 +40,8 @@ export interface PartDef {
   internalNets: string[][];
   /** Legs fit a 2.54 mm breadboard. */
   mountable: boolean;
+  /** Not on the real bench yet: drawn as such until the user verifies every pin. */
+  planned?: boolean;
   defaults?: Record<string, string | number>;
   confidence?: string;
   sources?: string[];

@@ -20,11 +20,16 @@ export interface RelayState {
 
 export const isRelayScrew = (kind: string, terminal: string) => kind === 'relay-2ch' && SCREW.test(terminal);
 
+/** Terminals made to carry mains. Anywhere else it is a mistake. */
+export const takesMains = (kind: string, terminal: string) =>
+  MAINS_KINDS.includes(kind) || kind === 'fuse' || (kind === 'usb-charger' && terminal !== 'USB') || isRelayScrew(kind, terminal);
+
 /**
  * The nets in every position the relays can take: COM meets NC at rest and NO when pulled in.
- * The fan's windings are a load, so they join nothing.
+ * A fuse always conducts, unless `fuses` is false to find what reaches the plug around it.
+ * The fan's windings and the charger are loads, so they join nothing.
  */
-export function relayStates(ws: Workspace): RelayState[] {
+export function relayStates(ws: Workspace, fuses = true): RelayState[] {
   if (!Object.values(ws.parts).some((p) => MAINS_KINDS.includes(p.kind))) return [];
   const index = terminalIndex(ws);
   const { nets, netOf } = buildNets(ws);
@@ -38,11 +43,13 @@ export function relayStates(ws: Workspace): RelayState[] {
   return Array.from({ length: 2 ** contacts.length }, (_, bits) => {
     const parent = new Map<Net, Net>();
     const find = (net: Net): Net => (parent.has(net) ? find(parent.get(net)!) : net);
-    contacts.forEach(({ part, channel }, i) => {
-      const a = find(netOf(`${part}.COM${channel}`));
-      const b = find(netOf(`${part}.${bits & (1 << i) ? 'NO' : 'NC'}${channel}`));
+    const join = (from: string, to: string) => {
+      const a = find(netOf(from));
+      const b = find(netOf(to));
       if (a !== b) parent.set(a, b);
-    });
+    };
+    contacts.forEach(({ part, channel }, i) => join(`${part}.COM${channel}`, `${part}.${bits & (1 << i) ? 'NO' : 'NC'}${channel}`));
+    if (fuses) for (const p of Object.values(ws.parts)) if (p.kind === 'fuse') join(`${p.id}.1`, `${p.id}.2`);
     const groups = new Map<Net, string[]>();
     for (const net of nets) {
       const root = find(net);

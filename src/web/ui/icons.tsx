@@ -17,6 +17,10 @@ export const PART_ICONS: Record<string, ReactNode> = {
   'relay-2ch': <Svg><rect x="3" y="3" width="18" height="18" rx="1.5" /><rect x="5.6" y="6" width="5.4" height="8" /><rect x="13" y="6" width="5.4" height="8" /><path d="M9 18v0M12 18v0M15 18v0" /></Svg>,
   'mains-plug': <Svg><path d="M9 2.5V7M15 2.5V7M7 7h10v5a5 5 0 0 1-10 0zM12 17v4.5" /></Svg>,
   'ac-fan-motor': <Svg><circle cx="12" cy="10" r="7.5" /><circle cx="12" cy="10" r="1.6" /><path d="M7.5 17v4.5M10.5 17.5v4M13.5 17.5v4M16.5 17v4.5" /></Svg>,
+  'slide-switch': <Svg><rect x="4" y="9" width="16" height="7" rx="1.5" /><path d="M7.5 9V5h4v4M8 16v5M12 16v5M16 16v5" /></Svg>,
+  'push-button': <Svg><rect x="6" y="6" width="12" height="12" rx="1.5" /><circle cx="12" cy="12" r="3.2" /><path d="M6 8.5H3M6 15.5H3M18 8.5h3M18 15.5h3" /></Svg>,
+  fuse: <Svg><path d="M2 12h4M18 12h4M6 12h12" /><rect x="6" y="8.5" width="12" height="7" rx="1.5" /></Svg>,
+  'usb-charger': <Svg><path d="M9 2.5V6M15 2.5V6" /><rect x="6" y="6" width="12" height="13" rx="2" /><path d="M9.5 15.5h5M12 19v2.5" /></Svg>,
   'pc-psu': <Svg><rect x="3" y="5" width="18" height="14" rx="1.5" /><circle cx="9.5" cy="12" r="4" /><path d="M16.5 9.5v0M16.5 12v0M16.5 14.5v0" /></Svg>,
 };
 

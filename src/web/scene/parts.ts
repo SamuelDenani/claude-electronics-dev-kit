@@ -246,6 +246,69 @@ function buildFan(): THREE.Group {
   return b.finish();
 }
 
+function buildSwitch(): THREE.Group {
+  const b = new PartBuilder();
+  for (const t of CATALOG['slide-switch']!.terminals) b.box(0.6, 6.4, 0.4, tin(), t.x, -5, 0);
+  b.box(9, 0.4, 4.5, blackPlastic(), 0, 1, 0);
+  b.box(8.6, 3.2, 4.3, steel(), 0, 1.4, 0, 0.25);
+  b.box(5, 0.1, 1.9, solid(0x050607, 0.9), 0, 4.6, 0, 0, false);
+  // The knob rests at one end: the switch stays where it is left.
+  b.box(2.2, 3.8, 1.7, blackPlastic(), -1.3, 4.6, 0, 0.2);
+  return b.finish();
+}
+
+function buildButton(): THREE.Group {
+  const b = new PartBuilder();
+  // Each leg leaves the side of the body and bends down into its hole.
+  for (const t of CATALOG['push-button']!.terminals) {
+    b.box(0.7, 7.2, 0.5, gold(), t.x, -5, t.z);
+    b.box(1.3, 0.5, 0.8, gold(), t.x - Math.sign(t.x) * 0.55, 1.7, t.z);
+  }
+  b.box(6, 2.8, 6.4, blackPlastic(), 0, 1, 0, 0.3);
+  b.box(5.8, 0.4, 6.2, steel(), 0, 3.8, 0, 0.15);
+  b.cylinder(1.8, 2.6, solid(0xe5484d, 0.45), 0, 4.2, 0);
+  return b.finish();
+}
+
+/** Said on the part itself. The stage hides it once every pin is verified. */
+function unbuiltTag(b: PartBuilder, x: number, y: number, z: number): void {
+  const tag = canvasTexture(26 * 40, 6 * 40, (g) => {
+    g.scale(40, 40);
+    g.fillStyle = '#f2c14e';
+    g.fillRect(0, 0, 26, 6);
+    g.fillStyle = '#15171a';
+    write(g, 'não montado', 13, 3.1, 3.6, { weight: 700 });
+  });
+  b.decal(26, 6, tag, x, y, z).name = 'unbuilt';
+}
+
+function buildFuse(): THREE.Group {
+  const b = new PartBuilder();
+  b.cylinder(5.2, 24, blackPlastic(), 0, 5.4, 0, 'x', 40);
+  b.cylinder(5.6, 5, solid(0x2b2f32, 0.5), 7, 5.4, 0, 'x', 12);
+  for (const t of CATALOG.fuse!.terminals) {
+    b.cylinder(1.6, 6, insulation(), Math.sign(t.x) * 15, t.y, 0, 'x', 16);
+    b.cylinder(0.7, 3, tin(), t.x, t.y, 0, 'x', 12);
+  }
+  unbuiltTag(b, 0, 11.1, 0);
+  return b.finish();
+}
+
+function buildCharger(): THREE.Group {
+  const b = new PartBuilder();
+  b.box(30, 18, 36, solid(0xe9ebe6, 0.45), 0, 0, 0, 3);
+  b.box(13, 5.5, 0.6, steel(), 0, 6.2, 18, 0, false);
+  b.box(11.5, 4, 0.7, solid(0x050607, 0.9), 0, 7, 18.1, 0, false);
+  for (const t of CATALOG['usb-charger']!.terminals.filter((t) => t.z < 0)) {
+    b.cylinder(1.6, 4, insulation(), t.x, t.y, -19, 'z', 16);
+    b.cylinder(0.7, 3, tin(), t.x, t.y, t.z, 'z', 12);
+    b.decal(6, 6, label(t.id === 'L' ? 'F' : 'N', 6, 6, '#15171a', 0.8), t.x, 18.05, -12);
+  }
+  b.decal(26, 7, label('5 V USB', 26, 7, '#15171a', 0.7), 0, 18.05, 11);
+  unbuiltTag(b, 0, 18.1, 0);
+  return b.finish();
+}
+
 function buildPsu(): THREE.Group {
   const b = new PartBuilder();
   b.box(46, 22, 30, solid(0x8d9396, 0.45, 0.85), 0, 0, 0, 1);
@@ -273,6 +336,10 @@ export function buildPart(part: Part): THREE.Group {
     case 'pc-psu': return buildPsu();
     case 'mains-plug': return buildPlug();
     case 'ac-fan-motor': return buildFan();
+    case 'slide-switch': return buildSwitch();
+    case 'push-button': return buildButton();
+    case 'fuse': return buildFuse();
+    case 'usb-charger': return buildCharger();
     default: return new THREE.Group();
   }
 }

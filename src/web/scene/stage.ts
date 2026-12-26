@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, mainsWires, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
+import { CATALOG, defOf, terminalPoint, baseHeight, snapPlacement, mainsWires, isUnbuilt, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { fromMouseWheel, gestureOf } from './gestures.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
@@ -177,6 +177,8 @@ export class Stage {
     // A loose speed lead of the fan wears its cap.
     const wired = new Set(Object.values(ws.wires).flatMap((w) => [w.from, w.to]));
     for (const [id, view] of this.parts) {
+      const tag = view.group.getObjectByName('unbuilt');
+      if (tag) tag.visible = isUnbuilt(ws, view.part);
       for (const t of defOf(view.part).terminals) {
         const cap = view.group.getObjectByName(`cap-${t.id}`);
         if (cap) cap.visible = !wired.has(`${id}.${t.id}`);

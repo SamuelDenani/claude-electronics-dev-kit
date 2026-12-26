@@ -86,7 +86,12 @@ function headerTerminals(): TerminalDef[] {
   return [...build(LEFT, -1), ...build(RIGHT, 1)];
 }
 
-const nodemcuTerminals = headerTerminals();
+/** The micro USB connector, toward the viewer. It is not a header pin. */
+const USB_INPUT: TerminalDef = {
+  id: 'USB', label: 'USB', x: 0, z: 31, y: NODEMCU_PCB_TOP + 1.4, role: '5v', detail: 'Entrada micro USB, por onde a placa recebe 5 V',
+};
+
+const nodemcuTerminals = [...headerTerminals(), USB_INPUT];
 const idsWithRole = (role: PinRole) => nodemcuTerminals.filter((t) => t.role === role).map((t) => t.id);
 
 export const BREADBOARD_TOP = 8.5;
@@ -138,6 +143,8 @@ const relayScrew = (id: string, x: number, detail: string): TerminalDef => ({
   ...screw(id, x, -21, 11, 'passive', `${detail}. Ordem não conferida: o rótulo não aparece na foto`),
   status: 'source',
 });
+
+const buttonLeg = (id: string, x: number, z: number, side: 1 | 2): TerminalDef => leg(id, `perna ${id}`, x, `Contato ${side}. Apertar junta o contato 1 com o 2`, z);
 
 const DEFINITIONS: PartDef[] = [
   {
@@ -275,6 +282,60 @@ const DEFINITIONS: PartDef[] = [
     confidence: 'Motor genérico. A cor real dos fios e qual é cada velocidade não foram conferidas.',
   },
   {
+    kind: 'slide-switch',
+    name: 'Chave deslizante de 3 pinos',
+    short: 'Chave',
+    size: { w: 9, d: 4.5, h: 9 },
+    terminals: [
+      leg('1', 'lado 1', -2.54, 'Junta com o meio quando a chave está deste lado'),
+      leg('C', 'meio', 0, 'Comum: junta com o lado para onde a chave está'),
+      leg('2', 'lado 2', 2.54, 'Junta com o meio quando a chave está deste lado'),
+    ],
+    internalNets: [],
+    mountable: true,
+    confidence: 'Fica travada onde você deixa, ligada ou desligada. A bancada não simula a posição.',
+  },
+  {
+    kind: 'push-button',
+    name: 'Botão de toque de 4 pernas',
+    short: 'Botão',
+    size: { w: 8.4, d: 6.6, h: 7 },
+    // 7.62 mm apart, so the legs straddle the centre gap of a breadboard.
+    terminals: [buttonLeg('1a', -3.81, -2.54, 1), buttonLeg('1b', 3.81, -2.54, 1), buttonLeg('2a', -3.81, 2.54, 2), buttonLeg('2b', 3.81, 2.54, 2)],
+    internalNets: [['1a', '1b'], ['2a', '2b']],
+    mountable: true,
+    confidence: 'Só conta enquanto está apertado. Quais pernas já são juntas por dentro não foi conferido: usando duas em diagonal, dá certo de qualquer jeito.',
+  },
+  {
+    kind: 'fuse',
+    name: 'Porta-fusível em linha',
+    short: 'Fusível',
+    size: { w: 40, d: 12, h: 11 },
+    terminals: [
+      mainsLead('1', 'entrada', 19, 0, 'passive', 'Ponta que vem da fase'),
+      mainsLead('2', 'saída', -19, 0, 'passive', 'Fase já protegida pelo fusível'),
+    ],
+    internalNets: [],
+    mountable: false,
+    planned: true,
+    confidence: 'Desenho genérico. O valor do fusível não foi escolhido.',
+  },
+  {
+    kind: 'usb-charger',
+    name: 'Carregador de celular (saída USB 5 V)',
+    short: 'Carregador',
+    size: { w: 30, d: 36, h: 18 },
+    terminals: [
+      mainsLead('L', 'Fase', -6, -21, 'passive', 'Entrada de rede do carregador'),
+      mainsLead('N', 'Neutro', 6, -21, 'passive', 'Outra entrada de rede do carregador'),
+      { id: 'USB', label: 'USB 5 V', x: 0, z: 20, y: 9, role: '5v', detail: 'Saída USB de 5 V', status: 'source' },
+    ],
+    internalNets: [],
+    mountable: false,
+    planned: true,
+    confidence: 'Desenho genérico de um carregador de celular.',
+  },
+  {
     kind: 'pc-psu',
     name: 'Fonte de PC',
     short: 'Fonte de PC',
@@ -307,4 +368,8 @@ export const ID_PREFIX: Record<string, string> = {
   'pc-psu': 'psu',
   'mains-plug': 'plug',
   'ac-fan-motor': 'fan',
+  'slide-switch': 'sw',
+  'push-button': 'btn',
+  fuse: 'fuse',
+  'usb-charger': 'charger',
 };

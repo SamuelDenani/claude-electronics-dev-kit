@@ -1,4 +1,4 @@
-import { buildNets, checkCircuit, defOf, findTerminal, pinStatusOf, terminalIndex, type PinStatus, type Workspace } from '../../core/index.js';
+import { buildNets, checkCircuit, defOf, findTerminal, isUnbuilt, pinStatusOf, terminalIndex, type PinStatus, type Workspace } from '../../core/index.js';
 import type { Selection } from '../scene/stage.js';
 import { CloseIcon } from './icons.js';
 
@@ -101,6 +101,7 @@ function PartDetails({ ws, id, select, run }: Props & { id: string }) {
   return (
     <>
       <Header title={part.label} sub={def.name === part.label ? undefined : def.name} close={() => select(undefined)} />
+      {isUnbuilt(ws, part) && <p className="warning">Ainda não montado. Depois de montar, confira cada pino.</p>}
       {def.confidence && <p className="lead">{def.confidence}</p>}
       <p className="lead">{part.mount ? 'Encaixada na protoboard. Arraste para outro furo.' : 'Arraste para mover. Os fios vão junto.'}</p>
       {part.kind !== 'breadboard-400' && (

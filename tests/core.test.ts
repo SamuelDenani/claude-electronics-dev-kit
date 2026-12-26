@@ -21,7 +21,8 @@ describe('NodeMCU V3 pinout', () => {
     expect(map).toEqual({ D0: 'GPIO16', D1: 'GPIO5', D2: 'GPIO4', D3: 'GPIO0', D4: 'GPIO2', D5: 'GPIO14', D6: 'GPIO12', D7: 'GPIO13', D8: 'GPIO15' });
   });
   it('has unique ids and never starts verified', () => {
-    expect(new Set(pins.map((p) => p.id)).size).toBe(30);
+    // 30 header pins and the USB connector.
+    expect(new Set(pins.map((p) => p.id)).size).toBe(31);
     expect(pins.some((p) => p.status === 'verified')).toBe(false);
   });
 });

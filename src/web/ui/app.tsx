@@ -12,7 +12,7 @@ import { ProjectsMenu, dateOf, type Viewing } from './projects.js';
 
 const MENU = [
   { id: 'proto', name: 'Prototipagem', icon: PART_ICONS['breadboard-400'], kinds: ['breadboard-400', 'pc-psu'] },
-  { id: 'components', name: 'Componentes', icon: PART_ICONS.resistor, kinds: ['resistor', 'potentiometer', 'led', 'ldr', 'relay-2ch', 'dc-motor', 'mains-plug', 'ac-fan-motor'] },
+  { id: 'components', name: 'Componentes', icon: PART_ICONS.resistor, kinds: ['resistor', 'potentiometer', 'led', 'ldr', 'relay-2ch', 'dc-motor', 'mains-plug', 'ac-fan-motor', 'slide-switch', 'push-button', 'fuse', 'usb-charger'] },
   { id: 'circuits', name: 'Circuitos', icon: <CircuitIcon />, kinds: [] },
   { id: 'boards', name: 'Placas', icon: PART_ICONS['nodemcu-v3'], kinds: ['nodemcu-v3'] },
 ];

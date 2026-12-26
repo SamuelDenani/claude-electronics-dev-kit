@@ -94,6 +94,10 @@ export function occupiedHoles(ws: Workspace, ignorePart?: string): Map<string, s
 }
 
 /** Which holes the legs land in when the part sits at x, z. Undefined unless every leg lands in one. */
+/** A planned part stops being one once the user has checked all its pins. */
+export const isUnbuilt = (ws: Workspace, part: Part): boolean =>
+  Boolean(defOf(part).planned) && defOf(part).terminals.some((t) => ws.pinStatus[`${part.id}.${t.id}`]?.status !== 'verified');
+
 export function holesUnder(ws: Workspace, part: Part): Part['mount'] | undefined {
   const def = defOf(part);
   if (!def.mountable) return undefined;
