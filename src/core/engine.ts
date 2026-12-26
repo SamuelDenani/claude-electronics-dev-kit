@@ -1,6 +1,6 @@
 import { ToolError } from './geometry.js';
 import { TOOL_BY_NAME, type Host, type Tool, type ToolResult } from './tools.js';
-import type { Actor, KitEvent, Workspace } from './types.js';
+import type { Actor, KitEvent, Library, Workspace } from './types.js';
 
 type Doc = Pick<Workspace, 'name' | 'parts' | 'wires' | 'sketches' | 'pinStatus'>;
 interface Step { doc: Doc; summary: string }
@@ -10,9 +10,12 @@ const docOf = (ws: Workspace): Doc =>
 
 const FEED_LIMIT = 500;
 
+/** Shuffling projects around is not part of any circuit's story. */
+const SHELVING = ['create_project', 'save_project_as', 'open_project', 'rename_project', 'duplicate_project', 'delete_project', 'restore_project'];
+
 /** Reading is not news, and neither is the person moving their own camera. */
 const isNews = (tool: Tool, actor: Actor) =>
-  tool.readOnly ? ['check_circuit', 'capture_view'].includes(tool.name)
+  SHELVING.includes(tool.name) ? false : tool.readOnly ? ['check_circuit', 'capture_view'].includes(tool.name)
     : !(actor === 'human' && ['set_view', 'set_hologram'].includes(tool.name));
 
 export type Listener = (event: KitEvent, ws: Workspace) => void;
@@ -32,7 +35,7 @@ export class Engine {
   private listeners = new Set<Listener>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(ws: Workspace) {
+  constructor(ws: Workspace, readonly library?: Library) {
     // Benches saved before the feed existed have none.
     this.ws = { ...ws, feed: ws.feed ?? [] };
     this.seq = this.ws.feed.at(-1)?.seq ?? 0;
@@ -57,6 +60,15 @@ export class Engine {
     return run;
   }
 
+  /** Another project takes the bench. The camera frames it anew, and undo never reaches into another project. */
+  private load(ws: Workspace): void {
+    const name = ws.view.name === 'focus' ? 'iso' : ws.view.name;
+    this.ws = { ...ws, feed: ws.feed ?? [], hologram: this.ws.hologram, view: { name, seq: this.ws.view.seq + 1 } };
+    this.past = [];
+    this.future = [];
+    this.seq = Math.max(this.seq, this.ws.feed.at(-1)?.seq ?? 0);
+  }
+
   private async execute(name: string, input: unknown, actor: Actor): Promise<ToolResult> {
     const tool = TOOL_BY_NAME.get(name);
     if (!tool || !tool.audience.includes(actor)) throw new ToolError(`There is no tool "${name}".`);
@@ -74,17 +86,32 @@ export class Engine {
       draft.pointers = draft.pointers.filter((p) => draft.parts[p.terminal.split('.')[0]!]);
       return step.summary;
     };
-    const result = await tool.run(
-      { ws: draft, actor, host: this.host, history: { undo: travel(this.past, this.future), redo: travel(this.future, this.past) } },
-      parsed.data,
-    );
+    let switched = false;
+    const switchTo = async (project: string) => {
+      this.load(await this.library!.open(project));
+      switched = true;
+    };
+    let result: ToolResult;
+    try {
+      result = await tool.run(
+        {
+          ws: draft, actor, host: this.host, library: this.library, switchTo,
+          history: { undo: travel(this.past, this.future), redo: travel(this.future, this.past) },
+        },
+        parsed.data,
+      );
+    } catch (error) {
+      // The bench already changed, so the screens have to hear of it even though the call failed.
+      if (switched) for (const listener of this.listeners) listener(this.last!, this.ws);
+      throw error;
+    }
 
     if (tool.edits) {
       this.past.push({ doc: docOf(this.ws), summary: result.summary });
       if (this.past.length > 200) this.past.shift();
       this.future = [];
     }
-    if (!tool.readOnly) this.ws = draft;
+    if (!tool.readOnly && !switched) this.ws = draft;
 
     const event: KitEvent = {
       seq: ++this.seq, at: new Date().toISOString(), actor, tool: name, summary: result.summary, touched: result.touched ?? [],

@@ -5,9 +5,10 @@ import {
   ToolError, defOf, findTerminal, freeSpot, holesUnder, occupiedHoles, overlapping, positionForHole, snap, terminalPoint,
 } from './geometry.js';
 import { checkRefs, link } from './refs.js';
+import { emptyWorkspace } from './examples.js';
 import { mainsWires } from './mains.js';
 import { buildNets, terminalIndex } from './nets.js';
-import type { Actor, Part, PinRole, Workspace } from './types.js';
+import type { Actor, Library, Part, PinRole, Workspace } from './types.js';
 
 /** What a tool may need from whoever hosts the engine. */
 export interface Host {
@@ -20,6 +21,9 @@ export interface ToolContext {
   actor: Actor;
   host: Host;
   history: { undo(): string | undefined; redo(): string | undefined };
+  library?: Library;
+  /** Puts another project on the bench. Do it last: from here on `ws` is not the bench any more. */
+  switchTo(project: string): Promise<void>;
 }
 
 export interface ToolResult {
@@ -115,6 +119,150 @@ function place(ws: Workspace, part: Part, at: { position?: [number, number]; hol
   settle(ws, part);
 }
 
+function libraryOf({ library }: ToolContext): Library {
+  if (!library) throw new ToolError('This bench does not keep projects.', 'A demo não guarda projetos.');
+  return library;
+}
+
+const projectRef = z.string().describe('Project id or name, as list_projects gives them.');
+const projectName = z.string().max(200).describe('Name of the project, unique, in the language the user speaks.');
+const whenOf = (at: string) => new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** Saves the open project, then puts a new one with this bench in its place. */
+async function startProject(ctx: ToolContext, name: string, ws: Workspace): Promise<void> {
+  const library = libraryOf(ctx);
+  await library.save(ctx.ws);
+  await ctx.switchTo(await library.create(name, ws));
+}
+
+const PROJECT_TOOLS: Tool[] = [
+  tool({
+    name: 'list_projects',
+    title: 'Ver os projetos',
+    description: 'The open project, all projects, the trash, and the versions of the open project, newest first. A project is one whole circuit: parts, wires, sketches and the notes.',
+    input: z.object({}),
+    readOnly: true,
+    run: async (ctx) => ({ summary: 'Viu os projetos', data: await libraryOf(ctx).list() }),
+  }),
+  tool({
+    name: 'create_project',
+    title: 'Criar um projeto',
+    description: 'Start a new project with just the board and open it. The open one is saved first.',
+    input: z.object({ name: projectName }),
+    run: async (ctx, { name }) => {
+      await startProject(ctx, name, emptyWorkspace());
+      return { summary: `Criou o projeto ${name}` };
+    },
+  }),
+  tool({
+    name: 'save_project_as',
+    title: 'Salvar como outro projeto',
+    description: 'Save the circuit on the bench as a new project with this name and keep working on the new one. The old project stays as it is now.',
+    input: z.object({ name: projectName }),
+    run: async (ctx, { name }) => {
+      await startProject(ctx, name, ctx.ws);
+      return { summary: `Salvou como ${name}` };
+    },
+  }),
+  tool({
+    name: 'open_project',
+    title: 'Abrir um projeto',
+    description: 'Switch every screen to another project. The open one is saved first. Undo history does not cross projects.',
+    input: z.object({ project: projectRef }),
+    run: async (ctx, { project }) => {
+      const library = libraryOf(ctx);
+      await library.save(ctx.ws);
+      await ctx.switchTo(project);
+      return { summary: `Abriu ${library.current.name}` };
+    },
+  }),
+  tool({
+    name: 'rename_project',
+    title: 'Renomear um projeto',
+    description: 'Give a project another name. The open one when "project" is left out.',
+    input: z.object({ name: projectName, project: projectRef.optional() }),
+    run: async (ctx, { name, project }) => ({ summary: `Renomeou para ${await libraryOf(ctx).rename(name, project)}` }),
+  }),
+  tool({
+    name: 'duplicate_project',
+    title: 'Duplicar um projeto',
+    description: 'Copy the circuit of a project into a new one, without opening it and without its versions. The open one when "project" is left out.',
+    input: z.object({ project: projectRef.optional(), name: projectName.optional() }),
+    run: async (ctx, { project, name }) => {
+      const library = libraryOf(ctx);
+      await library.save(ctx.ws);
+      const copy = await library.duplicate(project, name);
+      return { summary: `Criou a cópia ${copy.name}`, data: copy };
+    },
+  }),
+  tool({
+    name: 'delete_project',
+    title: 'Apagar um projeto',
+    description: 'Move a project to the trash.',
+    input: z.object({ project: z.string() }),
+    audience: ['human'],
+    run: async (ctx, { project }) => {
+      const library = libraryOf(ctx);
+      await library.save(ctx.ws);
+      const { current, projects } = await library.list();
+      const target = projects.find((p) => p.id === project);
+      if (!target) throw new ToolError(`There is no project "${project}".`, 'Esse projeto não existe mais.');
+      if (target.id === current.id) {
+        const next = projects.filter((p) => p.id !== target.id && !p.broken).sort((a, b) => b.updatedAt!.localeCompare(a.updatedAt!))[0];
+        let name = 'Meu projeto';
+        for (let n = 2; !next && projects.some((p) => p.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR')); n++) name = `Meu projeto (${n})`;
+        await ctx.switchTo(next?.id ?? await library.create(name, emptyWorkspace()));
+      }
+      return { summary: `Mandou ${await library.remove(target.id)} para a lixeira` };
+    },
+  }),
+  tool({
+    name: 'restore_project',
+    title: 'Recuperar um projeto',
+    description: 'Bring a project back from the trash.',
+    input: z.object({ project: projectRef }),
+    run: async (ctx, { project }) => ({ summary: `Recuperou ${await libraryOf(ctx).restore(project)}` }),
+  }),
+  tool({
+    name: 'save_version',
+    title: 'Salvar versão',
+    description: 'Keep a fixed point of the open project, with an optional short note, to come back to. Do it before a change you may want to take back.',
+    input: z.object({ note: z.string().max(160).optional() }),
+    run: async (ctx, { note }) => {
+      const version = await libraryOf(ctx).saveVersion(ctx.ws, note);
+      return { summary: version.note ? `Salvou uma versão: ${version.note}` : 'Salvou uma versão', data: version };
+    },
+  }),
+  tool({
+    name: 'view_version',
+    title: 'Olhar uma versão',
+    description: 'Read a saved version of the open project without changing anything. Ids come from list_projects.',
+    input: z.object({ version: z.string() }),
+    readOnly: true,
+    run: async (ctx, { version }) => {
+      const saved = await libraryOf(ctx).readVersion(version);
+      // The whole diary would not fit in an answer to the model; its notes are what matter there.
+      const workspace = ctx.actor === 'agent' ? { ...saved.workspace, feed: saved.workspace.feed.filter((e) => e.tool === 'add_note').slice(-20) } : saved.workspace;
+      return { summary: 'Olhou uma versão', data: { version: saved.version, workspace } };
+    },
+  }),
+  tool({
+    name: 'restore_version',
+    title: 'Restaurar uma versão',
+    description: 'Put the circuit of a saved version back on the bench. The current state is saved as a version first, so there is always a way back. The diary is kept.',
+    input: z.object({ version: z.string() }),
+    edits: true,
+    run: async (ctx, { version }) => {
+      const library = libraryOf(ctx);
+      const saved = await library.readVersion(version);
+      await library.saveVersion(ctx.ws, 'Antes de restaurar');
+      const { parts, wires, sketches, pinStatus } = saved.workspace;
+      Object.assign(ctx.ws, { parts, wires, sketches, pinStatus, pointers: [] });
+      return { summary: `Restaurou a versão de ${whenOf(saved.version.at)}` };
+    },
+  }),
+];
+
 export const TOOLS: Tool[] = [
   tool({
     name: 'get_workspace',
@@ -122,7 +270,7 @@ export const TOOLS: Tool[] = [
     description: 'Everything on the bench right now: parts, wires, pointers, sketches and the electrical nets. Call this before acting, since the user edits the same bench.',
     input: z.object({}),
     readOnly: true,
-    run: ({ ws }) => {
+    run: ({ ws, library }) => {
       const index = terminalIndex(ws);
       const nets = buildNets(ws).nets
         .map((net) => net.terminals.filter((ref) => index.get(ref)!.terminal.role !== 'hole'))
@@ -131,6 +279,7 @@ export const TOOLS: Tool[] = [
         summary: 'Leu a bancada',
         data: {
           name: ws.name,
+          project: library?.current,
           parts: Object.values(ws.parts).map((p) => ({ ...p, name: defOf(p).name })),
           wires: Object.values(ws.wires),
           nets,
@@ -508,6 +657,7 @@ export const TOOLS: Tool[] = [
       return { summary: 'Limpou a bancada' };
     },
   }),
+  ...PROJECT_TOOLS,
 ];
 
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

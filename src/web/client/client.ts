@@ -8,6 +8,8 @@ export interface Snapshot {
   mode: 'live' | 'demo';
   link: 'connecting' | 'open' | 'lost';
   last?: KitEvent;
+  /** The demo keeps no projects. */
+  project?: { id: string; name: string; revision: number };
 }
 
 /** What the UI needs from whatever runs the core. There are two: the server, and this very page. */

@@ -98,6 +98,47 @@ export interface Workspace {
   feed: KitEvent[];
 }
 
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  updatedAt?: string;
+  /** Its file cannot be read. */
+  broken?: true;
+}
+
+export interface VersionInfo {
+  id: string;
+  at: string;
+  note?: string;
+  broken?: true;
+}
+
+/** The open project, every other one, and the open one's versions, newest first. */
+export interface Shelf {
+  current: { id: string; name: string };
+  projects: ProjectInfo[];
+  trash: ProjectInfo[];
+  versions: VersionInfo[];
+}
+
+/** Where projects live. The server keeps them on disk; the demo has none. */
+export interface Library {
+  readonly current: { id: string; name: string };
+  /** Grows whenever projects or versions change, so a screen knows to read the list again. */
+  readonly revision: number;
+  list(): Promise<Shelf>;
+  /** Writes the open project. Rejects when the disk refuses, so nothing is switched away from unsaved. */
+  save(ws: Workspace): Promise<void>;
+  create(name: string, ws: Workspace): Promise<string>;
+  open(project: string): Promise<Workspace>;
+  rename(name: string, project?: string): Promise<string>;
+  duplicate(project?: string, name?: string): Promise<{ id: string; name: string }>;
+  remove(project: string): Promise<string>;
+  restore(project: string): Promise<string>;
+  saveVersion(ws: Workspace, note?: string): Promise<VersionInfo>;
+  readVersion(id: string): Promise<{ version: VersionInfo; workspace: Workspace }>;
+}
+
 export interface Finding {
   rule: string;
   severity: 'danger' | 'warning' | 'info';

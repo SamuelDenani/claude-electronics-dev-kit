@@ -205,7 +205,7 @@ export class Stage {
     }
 
     for (const [id, group] of this.sketches) {
-      if (!ws.sketches[id]) {
+      if (JSON.stringify(ws.sketches[id]) !== group.userData.drawn) {
         this.scene.remove(group);
         this.sketches.delete(id);
       }
@@ -213,6 +213,7 @@ export class Stage {
     for (const sketch of Object.values(ws.sketches)) {
       if (this.sketches.has(sketch.id)) continue;
       const group = buildSketch(sketch);
+      group.userData.drawn = JSON.stringify(sketch);
       this.scene.add(group);
       this.sketches.set(sketch.id, group);
     }

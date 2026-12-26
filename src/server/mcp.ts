@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { TOOLS, type Engine } from '../core/index.js';
 
 const INSTRUCTIONS = `A shared 3D bench with a replica of the user's electronics board. The user sees every call happen live and edits the same bench by hand.
-Read get_workspace first. Prefer showing over telling: point_at a pin while you explain it, with a short message in the user's language.
+Read get_workspace first. The bench holds one project; the user can switch it at any time, so check which one is open before you edit after a pause. Prefer showing over telling: point_at a pin while you explain it, with a short message in the user's language.
 Pins that are not "verified" were never checked on the real board. Say so, and ask the user to read the printed label before plugging anything in.
 Leave what is worth keeping as a note with add_note (why a pin can or cannot take something, what to check), citing every pin, hole and part as [A0](board1.A0) so the user can click it.
 Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.`;
@@ -20,7 +20,7 @@ function createMcpServer(engine: Engine, before: () => Promise<void>): McpServer
         title: tool.title,
         description: tool.description,
         inputSchema: tool.input.shape,
-        annotations: { readOnlyHint: tool.readOnly, destructiveHint: ['clear_workspace', 'remove_part'].includes(tool.name), openWorldHint: false },
+        annotations: { readOnlyHint: tool.readOnly, destructiveHint: ['clear_workspace', 'remove_part', 'restore_version'].includes(tool.name), openWorldHint: false },
       },
       async (input: unknown) => {
         try {

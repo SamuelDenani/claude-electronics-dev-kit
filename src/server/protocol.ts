@@ -5,6 +5,8 @@ export interface WireState {
   last?: KitEvent;
   canUndo: boolean;
   canRedo: boolean;
+  /** The open project, and a number that grows when the list of projects or versions changes. */
+  project?: { id: string; name: string; revision: number };
 }
 
 export type ServerMessage =

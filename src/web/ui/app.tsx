@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CATALOG, POTENTIOMETER_SCRIPT, type Actor } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
 import { LocalClient } from '../client/local.js';
 import { Stage, type Placing, type Selection, type StageMode } from '../scene/stage.js';
 import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
-import { CircuitIcon, CloseIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
+import { ChevronIcon, CircuitIcon, CloseIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
+import { ProjectsMenu, dateOf, type Viewing } from './projects.js';
 
 const MENU = [
   { id: 'proto', name: 'Prototipagem', icon: PART_ICONS['breadboard-400'], kinds: ['breadboard-400', 'pc-psu'] },
@@ -61,7 +62,15 @@ export function App({ client }: { client: KitClient }) {
 }
 
 function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) {
-  const { ws, last } = snapshot;
+  const { ws: live, last, project } = snapshot;
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [picked, setViewing] = useState<Viewing>();
+  // A switch of project on any screen ends the look at an old version.
+  const viewing = picked && picked.project === project?.id ? picked : undefined;
+  /** What the screen shows: the bench, or an old version seen through the live camera. */
+  const ws = useMemo(() => (viewing ? { ...viewing.ws, view: live.view, hologram: live.hologram, pointers: [] } : live), [viewing, live]);
+  const looking = useRef<typeof ws>(undefined);
+  looking.current = viewing ? ws : undefined;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage>(null);
@@ -83,6 +92,12 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   };
 
   const run = useCallback((tool: string, input?: unknown) => {
+    if (looking.current && !['set_view', 'set_hologram'].includes(tool)) {
+      // Drawn again, so a part dragged in the old version goes back to its place.
+      stage.current!.update(looking.current);
+      setError('Você está olhando uma versão. Toque em Voltar para editar.');
+      return;
+    }
     client.call(tool, input).then(
       () => setError(undefined),
       (e: Error & { human?: string }) => setError(e.human ?? e.message),
@@ -125,10 +140,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     const observer = new ResizeObserver(fit);
     observer.observe(root.current!);
     fit();
-    client.setCapture(() => s.capture());
+    // Claude must not take an old version for the bench, so there is nothing to capture while looking at one.
+    client.setCapture(() => (looking.current ? '' : s.capture()));
     // The silkscreen is drawn with the page's typeface, so textures wait for it.
     void document.fonts.load('700 20px "Instrument Sans Variable"').finally(() => {
-      s.update(client.snapshot!.ws);
+      s.update(looking.current ?? client.snapshot!.ws);
       setReady(true);
     });
     return () => { observer.disconnect(); s.dispose(); };
@@ -137,6 +153,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const [ready, setReady] = useState(false);
   useEffect(() => { if (ready) stage.current!.update(ws, last); }, [ws, last, ready]);
   useEffect(() => { stage.current?.wake(); });
+  // Ids start over in each project, so what was picked in one must not carry to another.
+  useEffect(() => { select(undefined); stage.current!.cancelPlacing(); }, [project?.id, viewing?.version.id, select]);
   useEffect(() => { stage.current!.mode = mode; }, [mode]);
   useEffect(() => {
     if (!error) return;
@@ -155,12 +173,13 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       else if (e.key === 'Escape') {
         if (placing) stage.current!.cancelPlacing();
         else if (menu) setMenu(undefined);
+        else if (projectsOpen) setProjectsOpen(false);
         else { select(undefined); setMode('select'); }
       }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [run, select, selection, menu, placing]);
+  }, [run, select, selection, menu, placing, projectsOpen]);
 
   // Balloons and panels sit over the canvas, so a gesture on them is handed on, and a pinch never zooms the page.
   useEffect(() => {
@@ -204,7 +223,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const view = ws.view.name === 'focus' ? undefined : ws.view.name;
   return (
     <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}
-      onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.tray')) setMenu(undefined); }}>
+      onPointerDown={(e) => {
+        const target = e.target as HTMLElement;
+        if (!target.closest('.tray')) setMenu(undefined);
+        if (!target.closest('.projects, .project')) setProjectsOpen(false);
+      }}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, arrastar o fundo desloca, pinça aproxima." />
       <Overlay ws={ws} hover={hover} handle={overlay}
         open={(id) => select({ type: 'terminal', id })} close={(terminal) => run('clear_pointers', { terminal })} />
@@ -212,7 +235,15 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       <div className="top">
         <header className="brand" data-glass="bar">
           <Mark />
-          <h1>Bancada</h1>
+          <h1>
+            {project ? (
+              <button className="project" aria-haspopup="dialog" aria-expanded={projectsOpen} aria-label={`Projeto ${project.name}. Abrir projetos e versões`}
+                onClick={() => setProjectsOpen(!projectsOpen)}>
+                <span>{project.name}</span>
+                <ChevronIcon />
+              </button>
+            ) : 'Bancada'}
+          </h1>
           <p className={`link is-${snapshot.link}`}>{snapshot.mode === 'demo' ? 'Demo, sem servidor' : snapshot.link === 'open' ? 'Servidor ligado' : 'Reconectando'}</p>
         </header>
 
@@ -223,11 +254,16 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
           <button className="toggle" aria-pressed={ws.hologram > 0.5} onClick={() => run('set_hologram', { amount: ws.hologram > 0.5 ? 0 : 1 })}>Holograma</button>
           <button className="controls-toggle" aria-pressed={legend} onClick={() => showLegend(!legend)}>Controles</button>
           <span className="pair">
-            <button className="icon" disabled={!snapshot.canUndo} onClick={() => run('undo')} aria-label="Desfazer" title="Desfazer"><UndoIcon /></button>
-            <button className="icon" disabled={!snapshot.canRedo} onClick={() => run('redo')} aria-label="Refazer" title="Refazer"><RedoIcon /></button>
+            <button className="icon" disabled={!snapshot.canUndo || Boolean(viewing)} onClick={() => run('undo')} aria-label="Desfazer" title="Desfazer"><UndoIcon /></button>
+            <button className="icon" disabled={!snapshot.canRedo || Boolean(viewing)} onClick={() => run('redo')} aria-label="Refazer" title="Refazer"><RedoIcon /></button>
           </span>
         </nav>
       </div>
+
+      {project && projectsOpen && (
+        <ProjectsMenu client={client} project={project} wake={() => stage.current?.wake()}
+          close={() => setProjectsOpen(false)} look={setViewing} />
+      )}
 
       <div className="side">
         <Inspector ws={ws} selection={selection} select={select} run={run} />
@@ -271,6 +307,15 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       </footer>
 
       <div className="toasts">
+        {viewing && (
+          <div className="viewing" role="status" data-glass="callout">
+            <p>Olhando a versão de {dateOf(viewing.version.at)}{viewing.version.note && `: ${viewing.version.note}`}</p>
+            <button className="solid" onClick={() => {
+              client.call('restore_version', { version: viewing.version.id }).then(() => setViewing(undefined), (e: Error) => setError(e.message));
+            }}>Restaurar</button>
+            <button onClick={() => setViewing(undefined)}>Voltar</button>
+          </div>
+        )}
         {placing && (
           <p className="placing" role="status" data-glass="callout">
             {placing.fits ? `Clique para pôr ${CATALOG[placing.kind]!.short}. R gira, Esc cancela.` : 'Aí não cabe. Escolha outro lugar, R gira, Esc cancela.'}

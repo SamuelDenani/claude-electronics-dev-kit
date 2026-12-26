@@ -26,6 +26,8 @@ export const PlayIcon = () => <Svg><path d="M8 5l11 7-11 7z" /></Svg>;
 export const PenIcon = () => <Svg><path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM13.5 7.5l3 3" /></Svg>;
 export const UndoIcon = () => <Svg size={19}><path d="M8 5L4 9l4 4M4 9h9.5a5.5 5.5 0 0 1 0 11H9" /></Svg>;
 export const RedoIcon = () => <Svg size={19}><path d="M16 5l4 4-4 4M20 9h-9.5a5.5 5.5 0 0 0 0 11H15" /></Svg>;
+export const ChevronIcon = () => <Svg size={16}><path d="M6 9l6 6 6-6" /></Svg>;
+export const TrashIcon = () => <Svg size={18}><path d="M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></Svg>;
 export const CloseIcon = () => <Svg size={18}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const Mark = () => (
   <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">

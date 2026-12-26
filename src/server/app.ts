@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
-import { Engine, TOOLS, ToolError, type Workspace } from '../core/index.js';
+import { Engine, TOOLS, ToolError, type Library, type Workspace } from '../core/index.js';
 import { handleMcp } from './mcp.js';
 import type { ClientMessage, ServerMessage, WireState } from './protocol.js';
 
@@ -44,9 +44,9 @@ export interface KitServer {
   engine: Engine;
 }
 
-export function createKitServer(ws: Workspace, options: { webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string } = {}): KitServer {
+export function createKitServer(ws: Workspace, options: { library?: Library; webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string } = {}): KitServer {
   const remote = options.remoteOrigin ? new URL(options.remoteOrigin) : undefined;
-  const engine = new Engine(ws);
+  const engine = new Engine(ws, options.library);
   const clients = new Set<WebSocket>();
   const captures = new Map<number, (data: string) => void>();
   let captureId = 0;
@@ -54,6 +54,7 @@ export function createKitServer(ws: Workspace, options: { webDir?: string; onCha
   const send = (socket: WebSocket, message: ServerMessage) => socket.send(JSON.stringify(message));
   const state = (): WireState => ({
     ws: engine.workspace, last: engine.last, canUndo: engine.canUndo, canRedo: engine.canRedo,
+    project: options.library && { ...options.library.current, revision: options.library.revision },
   });
 
   engine.subscribe((_event, next) => {

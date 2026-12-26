@@ -13,7 +13,7 @@ npm install
 npm start
 ```
 
-Abra http://127.0.0.1:4747. A bancada fica salva em `~/.claude-electronics-dev-kit/workspace.json`.
+Abra http://127.0.0.1:4747. Tudo fica salvo em `~/.claude-electronics-dev-kit`.
 
 Para desenvolver, com recarga automática, use `npm run dev` e abra o endereço que o Vite mostrar.
 
@@ -41,6 +41,22 @@ Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 - **Atalhos:** Cmd+Z desfaz, Cmd+Shift+Z refaz, Esc cancela ou solta a seleção.
 
 Quando o Claude começa a usar a bancada e nenhuma aba está conectada, o servidor abre o navegador nela.
+
+## Projetos e versões
+
+Clique no nome do projeto, no alto à esquerda. Dá para criar, salvar como, abrir, renomear, duplicar e apagar (vai para a lixeira, de onde volta). A bancada salva sozinha o projeto aberto.
+
+"Salvar versão" guarda um ponto fixo, com uma nota se quiser. "Olhar" mostra a versão sem mexer em nada, e "Restaurar" salva o estado atual como versão antes de trocar. O Diário é mantido.
+
+O Claude faz o mesmo pelo MCP, menos apagar.
+
+| Arquivo | O que é |
+| --- | --- |
+| `current.json` | Qual projeto está aberto |
+| `projects/<id>/project.json` | Um projeto |
+| `projects/<id>/versions/<id>.json` | Uma versão |
+| `trash/<id>/` | Projetos apagados |
+| `workspace.json` | A bancada de antes de existirem projetos. Vira o projeto "Ventilador" na primeira vez e não é mais escrita |
 
 ## Antes de encaixar um fio de verdade
 

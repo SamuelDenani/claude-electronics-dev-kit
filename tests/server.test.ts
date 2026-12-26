@@ -4,13 +4,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { request } from 'node:http';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TOOLS, emptyWorkspace } from '../src/core/index.js';
 import { createKitServer, type KitServer } from '../src/server/app.js';
 import type { ServerMessage } from '../src/server/protocol.js';
-import { WorkspaceStore } from '../src/server/store.js';
+import { ProjectLibrary } from '../src/server/library.js';
 
 let kit: KitServer;
 let base: string;
@@ -134,11 +134,12 @@ describe('notes', () => {
   });
 
   it('survive a restart of the server', async () => {
-    const store = new WorkspaceStore(await mkdtemp(join(tmpdir(), 'kit-')));
-    const first = createKitServer(emptyWorkspace(), { onChange: (ws) => void store.save(ws) });
+    const dir = await mkdtemp(join(tmpdir(), 'kit-'));
+    const { library, ws } = await ProjectLibrary.open(dir);
+    const first = createKitServer(ws, { library, onChange: (next) => void library.save(next) });
     await first.engine.call('add_note', { text: 'Fica: [A0](board1.A0)' }, 'agent');
-    await store.save(first.engine.workspace);
-    const again = createKitServer((await store.load())!);
+    await library.save(first.engine.workspace);
+    const again = createKitServer((await ProjectLibrary.open(dir)).ws);
     expect(again.engine.workspace.feed.map((e) => e.summary)).toEqual(['Fica: [A0](board1.A0)']);
     await again.engine.call('add_note', { text: 'Depois' }, 'agent');
     expect(again.engine.workspace.feed.map((e) => e.seq)).toEqual([1, 2]);
@@ -190,17 +191,5 @@ describe('access', () => {
     await restart();
     expect(await status('/', forwarded)).toBe(403);
     await expect(openUi(origin, forwarded)).rejects.toThrow();
-  });
-});
-
-describe('store', () => {
-  it('keeps the last state and reads it back', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'kit-'));
-    const store = new WorkspaceStore(dir);
-    expect(await store.load()).toBeUndefined();
-    const ws = emptyWorkspace();
-    await Promise.all([store.save({ ...ws, name: 'a' }), store.save({ ...ws, name: 'b' })]);
-    expect((await store.load())!.name).toBe('b');
-    expect(JSON.parse(await readFile(store.file, 'utf8')).version).toBe(1);
   });
 });
