@@ -58,6 +58,13 @@ function Pin({ ws, id, select, run }: Props & { id: string }) {
   return (
     <>
       <Header title={terminal.label} sub={onBoard ? terminal.gpio ?? 'Alimentação e controle' : part.label} close={() => select(undefined)} />
+      {ws.pointers.filter((p) => p.terminal === id).map((p) => (
+        <section key={p.id} className={`balloon by-${p.by}`}>
+          <h3>{p.by === 'agent' ? 'Claude apontou este pino' : 'Você apontou este pino'}</h3>
+          {p.message && <p>{p.message}</p>}
+          <div className="row"><button onClick={() => run('clear_pointers', { terminal: id })}>Fechar balão</button></div>
+        </section>
+      ))}
       {terminal.detail && <p className="lead">{terminal.detail}</p>}
       {terminal.warning && <p className="warning">{terminal.warning}</p>}
       {joined.length > 0 && (
@@ -142,6 +149,9 @@ function Circuit({ ws, select, run }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {ws.pointers.length > 0 && (
+        <div className="row"><button onClick={() => run('clear_pointers')}>{ws.pointers.length === 1 ? 'Fechar o balão' : `Fechar os ${ws.pointers.length} balões`}</button></div>
       )}
       {wires.length > 0 && (
         <section>

@@ -327,11 +327,11 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'clear_pointers',
     title: 'Parar de apontar',
-    description: 'Remove every pointer from the view.',
-    input: z.object({}),
-    run: ({ ws }) => {
-      ws.pointers = [];
-      return { summary: 'Limpou os apontamentos' };
+    description: 'Remove every pointer from the view, or only the ones on one terminal.',
+    input: z.object({ terminal: terminalRef.optional() }),
+    run: ({ ws }, { terminal }) => {
+      ws.pointers = terminal ? ws.pointers.filter((p) => p.terminal !== terminal) : [];
+      return { summary: terminal ? `Fechou o balão de ${pinLink(ws, terminal)}` : 'Limpou os apontamentos' };
     },
   }),
   tool({
@@ -345,7 +345,9 @@ export const TOOLS: Tool[] = [
       const net = buildNets(ws).netOf(terminal).terminals;
       const ends = net.filter((ref) => index.get(ref)!.terminal.role !== 'hole');
       const shown = [...new Set([terminal, ...ends])].slice(0, 12);
-      ws.pointers = shown.map((ref) => ({ id: `${actor}:${ref}`, terminal: ref, by: actor }));
+      // Like point_at, it replaces only your own pointers on the other pins.
+      const kept = ws.pointers.filter((p) => p.by !== actor && !shown.includes(p.terminal));
+      ws.pointers = [...kept, ...shown.map((ref) => ({ id: `${actor}:${ref}`, terminal: ref, by: actor }))];
       return { summary: `Seguiu a ligação de ${pinLink(ws, terminal)}`, touched: shown, data: { terminals: ends, holes: net.length - ends.length } };
     },
   }),

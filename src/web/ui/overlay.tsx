@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, type Ref } from 'react';
 import { findTerminal, pinStatusOf, terminalPoint, type Pointer, type Workspace } from '../../core/index.js';
 import type { Stage } from '../scene/stage.js';
+import { CloseIcon } from './icons.js';
 
 export interface OverlayHandle {
   /** Called once per drawn frame, before the glass is read. */
@@ -14,20 +15,30 @@ function unchecked(ws: Workspace, ref: string): boolean {
   return part.kind === 'nodemcu-v3' && ['source', 'seen'].includes(pinStatusOf(ws, ref, terminal.status) ?? '');
 }
 
-function Callout({ ws, pointer, compact }: { ws: Workspace; pointer: Pointer; compact: boolean }) {
+interface BalloonActions {
+  /** Show what the balloon is about in the details panel. */
+  open(terminal: string): void;
+  close(terminal: string): void;
+}
+
+export function Callout({ ws, pointer, compact, open, close }: { ws: Workspace; pointer: Pointer; compact: boolean } & BalloonActions) {
   const { part, terminal } = findTerminal(ws, pointer.terminal);
   const onBoard = part.kind === 'nodemcu-v3';
   return (
     <div className={`callout by-${pointer.by} ${compact ? 'is-compact' : ''}`} data-glass="callout" data-opacity="0" data-terminal={pointer.terminal}>
-      <strong>{onBoard ? terminal.label : `${part.label}, ${terminal.label}`}</strong>
-      {pointer.message && <span>{pointer.message}</span>}
-      {unchecked(ws, pointer.terminal) && <em>{compact ? 'Falta conferir' : 'Falta conferir na sua placa'}</em>}
+      <button className="open" onClick={() => open(pointer.terminal)} title="Ver detalhes">
+        <small>{pointer.by === 'agent' ? 'Claude apontou' : 'Você apontou'}</small>
+        <strong>{onBoard ? terminal.label : `${part.label}, ${terminal.label}`}</strong>
+        {pointer.message && <span>{pointer.message}</span>}
+        {unchecked(ws, pointer.terminal) && <em>{compact ? 'Falta conferir' : 'Falta conferir na sua placa'}</em>}
+      </button>
+      <button className="close" onClick={() => close(pointer.terminal)} aria-label="Fechar balão" title="Fechar balão"><CloseIcon /></button>
     </div>
   );
 }
 
 /** Everything that floats over the scene and follows it: callouts, their leader lines and the lens. */
-export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; handle: Ref<OverlayHandle> }) {
+export function Overlay({ ws, hover, handle, open, close }: { ws: Workspace; hover?: string; handle: Ref<OverlayHandle> } & BalloonActions) {
   const root = useRef<HTMLDivElement>(null);
   const lines = useRef<SVGSVGElement>(null);
   const lens = useRef<HTMLDivElement>(null);
@@ -132,7 +143,7 @@ export function Overlay({ ws, hover, handle }: { ws: Workspace; hover?: string; 
       <svg className="leaders" ref={lines} aria-hidden="true">
         {ws.pointers.map((p) => <path key={p.id} />)}
       </svg>
-      {ws.pointers.map((p) => <Callout key={p.id} ws={ws} pointer={p} compact={ws.pointers.length > 2} />)}
+      {ws.pointers.map((p) => <Callout key={p.id} ws={ws} pointer={p} compact={ws.pointers.length > 2} open={open} close={close} />)}
       <div className="lens" data-glass="lens" data-opacity="0" ref={lens} aria-hidden="true" />
       <div className="tag" data-glass="callout" data-opacity="0" ref={tag} aria-hidden="true">
         {hovered && (

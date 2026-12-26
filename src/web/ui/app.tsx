@@ -151,12 +151,25 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       else if (e.key === 'Escape') {
         if (placing) stage.current!.cancelPlacing();
         else if (menu) setMenu(undefined);
-        else { select(undefined); setMode('select'); if (ws.pointers.length) run('clear_pointers'); }
+        else { select(undefined); setMode('select'); }
       }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [run, select, selection, ws.pointers.length, menu, placing]);
+  }, [run, select, selection, menu, placing]);
+
+  // Balloons and panels sit over the canvas, so a gesture on them is handed on, and a pinch never zooms the page.
+  useEffect(() => {
+    const el = root.current!;
+    const pass = (e: WheelEvent) => {
+      if (e.target === canvas.current) return;
+      const balloon = (e.target as Element).closest('.callout');
+      if (balloon || e.ctrlKey) e.preventDefault();
+      if (balloon) canvas.current!.dispatchEvent(new WheelEvent('wheel', e));
+    };
+    el.addEventListener('wheel', pass, { passive: false });
+    return () => el.removeEventListener('wheel', pass);
+  }, []);
 
   const play = async () => {
     if (!(client instanceof LocalClient)) return;
@@ -182,7 +195,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}
       onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.tray')) setMenu(undefined); }}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, Shift e dois dedos deslocam, pinça aproxima." />
-      <Overlay ws={ws} hover={hover} handle={overlay} />
+      <Overlay ws={ws} hover={hover} handle={overlay}
+        open={(id) => select({ type: 'terminal', id })} close={(terminal) => run('clear_pointers', { terminal })} />
 
       <div className="top">
         <header className="brand" data-glass="bar">
