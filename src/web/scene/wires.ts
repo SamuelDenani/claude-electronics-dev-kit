@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { splitRef, terminalPoint, type Wire, type Workspace } from '../../core/index.js';
-import { blackPlastic, gold, holoLine, solid, tin } from './materials.js';
+import { blackPlastic, gold, holoFill, holoLine, solid, tin } from './materials.js';
 
 const HOUSING = 9;
 const SEGMENTS = 72;
@@ -48,7 +48,9 @@ export class WireView {
     this.group.add(this.tube);
     const centre = new THREE.BufferGeometry().setFromPoints(this.curve.getPoints(60));
     const ghost = new THREE.Line(centre, holoLine);
-    this.group.add(ghost);
+    ghost.renderOrder = 1;
+    // A dark body around the line of light, which alone is too thin to read on a grey mat.
+    this.group.add(new THREE.Mesh(geometry, holoFill), ghost);
     [from, to].forEach((end, i) => {
       const parts = end.housing
         ? [this.piece(new THREE.BoxGeometry(2.4, HOUSING, 2.4), blackPlastic(), end.point, HOUSING / 2 + 0.5), this.piece(new THREE.BoxGeometry(0.64, 2.4, 0.64), gold(), end.point, 0)]

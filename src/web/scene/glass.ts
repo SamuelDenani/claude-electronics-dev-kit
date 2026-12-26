@@ -27,7 +27,8 @@ varying vec2 vUv;
 void main() {
   vec3 c = textureLod(tScene, vUv, 1.0).rgb;
   float peak = max(c.r, max(c.g, c.b));
-  gl_FragColor = vec4(c * smoothstep(1.05, 1.6, peak), 1.0);
+  // Only drawn light should glow. The cap keeps a glint on bare metal from turning into a white cloud.
+  gl_FragColor = vec4(c * smoothstep(1.4, 1.9, peak) * min(1.0, 1.9 / max(peak, 0.0001)), 1.0);
 }`;
 
 /**
@@ -110,7 +111,7 @@ vec3 glass(vec2 px, vec2 local, vec4 rect, vec4 shape, vec4 lens, float d, float
 
   // Whatever is underneath, words on the glass stay readable: the middle never gets brighter than this.
   float bright = dot(sum, vec3(0.2126, 0.7152, 0.0722));
-  float ceiling = mix(2.0, 0.075, smoothstep(0.0, 0.45, tint));
+  float ceiling = mix(2.0, 0.05, smoothstep(0.0, 0.45, tint));
   sum *= mix(1.0, min(1.0, ceiling / max(bright, 0.0001)), smoothstep(0.25, 0.8, t));
 
   // Light catches the rim from the upper left and leaves through the lower right.
@@ -139,11 +140,13 @@ void main() {
     float d = roundBox(local - vec2(0.0, 9.0), uRect[i].zw, uShape[i].x);
     col *= 1.0 - 0.34 * exp(-max(d, 0.0) / 20.0) * step(0.0, roundBox(local, uRect[i].zw, uShape[i].x)) * min(uLens[i].w, 1.0);
   }
+  float covered = 0.0;
   for (int i = 0; i < COUNT; i++) {
     if (i >= uCount) break;
     vec2 local = px - uRect[i].xy;
     float d = roundBox(local, uRect[i].zw, uShape[i].x);
     if (d > 1.0) continue;
+    covered = max(covered, smoothstep(0.6, -0.6, d) * uLens[i].w * step(0.01, uShape[i].w));
     vec3 g = glass(px, local, uRect[i], uShape[i], uLens[i], d, seed);
     col = mix(col, g, smoothstep(0.6, -0.6, d) * uLens[i].w);
   }
@@ -156,7 +159,7 @@ void main() {
       + textureLod(tBright, vUv + o * vec2(-0.5, -1.0), lod).rgb + textureLod(tBright, vUv + o * vec2(1.0, -0.5), lod).rgb;
     bloom += soft * 0.25 * (0.34 - lod * 0.045);
   }
-  col += bloom * 0.62;
+  col += bloom * 0.62 * (1.0 - 0.85 * covered);
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

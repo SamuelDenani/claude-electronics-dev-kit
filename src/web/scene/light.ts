@@ -3,9 +3,12 @@ import type { Actor, Sketch } from '../../core/index.js';
 import { FONT, LIGHT, canvasTexture } from './materials.js';
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide } as const;
+// Premultiplied "over": rgb adds light, alpha first dims what is behind, so the light still reads on a pale bench.
+const glow = { ...additive, blending: THREE.NormalBlending, premultipliedAlpha: true } as const;
+const SHADE = new THREE.Color(0.004, 0.012, 0.018);
 
 const ringMaterial = (color: THREE.Color) => new THREE.ShaderMaterial({
-  ...additive,
+  ...glow,
   uniforms: { uColor: { value: color }, uTime: { value: 0 }, uOpen: { value: 0 } },
   vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
@@ -23,12 +26,13 @@ const ringMaterial = (color: THREE.Color) => new THREE.ShaderMaterial({
       float wave = fract(uTime * 0.42);
       v += band(r, mix(1.8, 8.6, wave), 0.07) * (1.0 - wave) * 0.7;
       v += exp(-r * 0.75) * 0.32;
-      gl_FragColor = vec4(uColor * v * uOpen, 1.0);
+      float shade = 0.9 * smoothstep(6.2 * s, 3.4 * s, r);
+      gl_FragColor = vec4(uColor * v * uOpen, shade * uOpen);
     }`,
 });
 
 const beamMaterial = (color: THREE.Color) => new THREE.ShaderMaterial({
-  ...additive,
+  ...glow,
   uniforms: { uColor: { value: color }, uTime: { value: 0 }, uOpen: { value: 0 } },
   vertexShader: `varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position,1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`,
   fragmentShader: /* glsl */ `
@@ -37,7 +41,7 @@ const beamMaterial = (color: THREE.Color) => new THREE.ShaderMaterial({
       float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.4);
       float fade = pow(max(1.0 - vUv.y, 0.0), 1.7); // MSAA can push vUv past 1; pow of a negative is NaN and bloom spreads it
       float dash = 0.72 + 0.28 * step(0.5, fract(vUv.y * 9.0 - uTime * 0.6));
-      gl_FragColor = vec4(uColor * rim * fade * dash * 0.95 * uOpen, 1.0);
+      gl_FragColor = vec4(uColor * rim * fade * dash * 0.95 * uOpen, min(1.0, rim * fade * 1.1) * uOpen);
     }`,
 });
 
@@ -124,8 +128,16 @@ function ribbon(points: [number, number][], width: number): THREE.BufferGeometry
 export function buildSketch(sketch: Pick<Sketch, 'shape' | 'points' | 'text' | 'by'>): THREE.Group {
   const group = new THREE.Group();
   group.position.y = 0.35;
-  const material = new THREE.MeshBasicMaterial({ color: LIGHT[sketch.by], ...additive });
-  const add = (points: [number, number][], width = 0.9) => group.add(new THREE.Mesh(ribbon(points, width), material));
+  const ink = { transparent: true, depthWrite: false, side: THREE.DoubleSide } as const;
+  const material = new THREE.MeshBasicMaterial({ color: LIGHT[sketch.by], ...ink });
+  const edge = new THREE.MeshBasicMaterial({ color: SHADE, opacity: 0.8, ...ink });
+  const add = (points: [number, number][], width = 0.9) => {
+    const under = new THREE.Mesh(ribbon(points, width + 1.3), edge);
+    under.position.y = -0.05;
+    const line = new THREE.Mesh(ribbon(points, width), material);
+    line.renderOrder = 1;
+    group.add(under, line);
+  };
   const [first, second] = sketch.points as [[number, number], [number, number]?];
   if (sketch.shape === 'text') {
     const text = sketch.text ?? '';
@@ -138,9 +150,13 @@ export function buildSketch(sketch: Pick<Sketch, 'shape' | 'points' | 'text' | '
       g.font = `600 6px ${FONT}`;
       g.fillStyle = '#fff';
       g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 1.3;
+      g.strokeStyle = 'rgba(2, 8, 10, 0.85)';
+      g.strokeText(text, 1, 4.7);
       g.fillText(text, 1, 4.7);
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, 9), new THREE.MeshBasicMaterial({ map, color: LIGHT[sketch.by], ...additive }));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, 9), new THREE.MeshBasicMaterial({ map, color: LIGHT[sketch.by], ...ink }));
     plane.rotation.x = -Math.PI / 2;
     plane.position.set(first[0] + w / 2, 0, first[1]);
     group.add(plane);

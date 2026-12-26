@@ -13,7 +13,7 @@
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; margin: 0; }
 body {
-  background: #060b0d;
+  background: #5d6266;
   color: var(--ink);
   font: 500 15px/1.4 "Instrument Sans Variable", "Helvetica Neue", Arial, sans-serif;
   overflow: hidden;
@@ -82,7 +82,7 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 .status p { font-size: 14px; margin-bottom: 12px; }
 .links button, .findings button, .wires button { width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 14px; text-align: left; font-weight: 500; }
 .links, .wires { display: grid; gap: 4px; }
-.links i, .wires i { display: inline-block; width: 22px; height: 5px; border-radius: 3px; margin-right: 10px; vertical-align: middle; }
+.links i, .wires i { display: inline-block; width: 22px; height: 5px; border-radius: 3px; margin-right: 10px; vertical-align: middle; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.45); }
 .wires button { display: grid; grid-template-columns: 32px 1fr 2.2fr; align-items: center; }
 .pins { display: flex; flex-wrap: wrap; gap: 5px; }
 .pins button { min-height: 32px; padding: 0 10px; border-radius: 12px; font-size: 14px; }
@@ -100,17 +100,17 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 
 .overlay, .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .overlay [data-glass] { left: 0; top: 0; will-change: transform; }
-.leaders path { fill: none; stroke-width: 1.5; stroke: var(--agent); }
+.leaders path { fill: none; stroke-width: 1.5; stroke: var(--agent); filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9)); }
 .leaders path.by-human { stroke: var(--human); }
-.callout { max-width: 250px; padding: 12px 18px 13px; border-radius: 24px; display: grid; gap: 2px; font-size: 15px; line-height: 1.3; }
-.callout strong { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; color: var(--agent); }
+.callout { max-width: 220px; padding: 10px 15px 11px; border-radius: 21px; display: grid; gap: 2px; font-size: 13px; line-height: 1.3; }
+.callout strong { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: var(--agent); }
 .callout.by-human strong { color: var(--human); }
-.callout em { font-style: normal; font-size: 13px; color: var(--soft); }
+.callout em { font-style: normal; font-size: 12px; color: var(--soft); }
 /* Three or more at once: smaller, so the board stays in view. */
-.callout.is-compact { max-width: 190px; padding: 7px 14px 8px; border-radius: 18px; gap: 0; font-size: 14px; }
-.callout.is-compact strong { font-size: 16px; }
+.callout.is-compact { max-width: 170px; padding: 6px 12px 7px; border-radius: 16px; gap: 0; font-size: 12px; }
+.callout.is-compact strong { font-size: 14px; }
 .lens { width: 144px; height: 144px; border-radius: 72px; }
-.tag { padding: 7px 15px; border-radius: 18px; font-size: 14px; white-space: nowrap; display: flex; gap: 8px; }
+.tag { padding: 6px 13px; border-radius: 16px; font-size: 13px; white-space: nowrap; display: flex; gap: 8px; }
 .tag strong { font-weight: 650; }
 .tag span { color: var(--soft); }
 
@@ -120,6 +120,11 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
 .help code { padding: 12px 14px; border-radius: 14px; background: rgb(0 0 0 / 0.35); }
 .waiting { height: 100dvh; display: grid; place-content: center; text-align: center; padding: 24px; }
+
+/* Desktop chrome is drawn a size down. Phones keep full size, for the touch targets. */
+@media (min-width: 760px) {
+  .bench > [data-glass] { zoom: 0.86; }
+}
 
 @media (max-width: 1119px) {
   .activity { display: none; }

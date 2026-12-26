@@ -19,10 +19,13 @@ export function readPanels(root: HTMLElement): GlassPanel[] {
     const r = el.getBoundingClientRect();
     if (!r.width) continue;
     const look = LOOKS[el.dataset.glass!] ?? LOOKS.panel!;
+    // Sizes in CSS do not include `zoom`; the rectangle on screen does.
+    const style = getComputedStyle(el);
+    const scale = Number(style.zoom) || 1;
     const [x, y, zoom] = (el.dataset.lens ?? '').split(',').map(Number);
     panels.push({
-      x: r.left, y: r.top, w: r.width, h: r.height, opacity, ...look,
-      radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0,
+      x: r.left, y: r.top, w: r.width, h: r.height, opacity, ...look, bezel: look.bezel * scale,
+      radius: (parseFloat(style.borderTopLeftRadius) || 0) * scale,
       lens: zoom ? { x: x!, y: y!, zoom } : undefined,
     });
   }

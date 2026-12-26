@@ -9,10 +9,10 @@ const INCH = PITCH * 10;
 export function buildMat(): THREE.Group {
   const group = new THREE.Group();
   const tile = canvasTexture(1024, 1024, (g) => {
-    g.fillStyle = '#0b3336';
+    g.fillStyle = '#464e52';
     g.fillRect(0, 0, 1024, 1024);
     const step = 102.4;
-    g.fillStyle = '#4f938f';
+    g.fillStyle = '#97a2a6';
     for (let i = 0; i < 10; i++) {
       for (let j = 0; j < 10; j++) {
         g.beginPath();
@@ -20,7 +20,7 @@ export function buildMat(): THREE.Group {
         g.fill();
       }
     }
-    g.fillStyle = '#4a8f8c';
+    g.fillStyle = '#6f7a7f';
     g.fillRect(0, step / 2 - 2, 1024, 4);
     g.fillRect(step / 2 - 2, 0, 4, 1024);
   });
@@ -39,14 +39,15 @@ export function buildMat(): THREE.Group {
   const uv = geometry.getAttribute('uv');
   // Dots land on multiples of the pitch, so snapped parts sit exactly on them.
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / INCH + 0.05, position.getY(i) / INCH + 0.95);
-  const surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: tile, roughness: 0.82 }));
+  const surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: tile, roughness: 0.82, emissive: 0xffffff, emissiveMap: tile, emissiveIntensity: 0 }));
+  surface.name = 'surface';
   surface.rotation.x = -Math.PI / 2;
   surface.receiveShadow = true;
   group.add(surface);
 
   const print = canvasTexture(3302, 2286, (g) => {
     g.scale(10, 10);
-    g.fillStyle = '#9ed3cb';
+    g.fillStyle = '#c3ccce';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `600 4.2px ${FONT}`;
@@ -71,7 +72,7 @@ export function buildMat(): THREE.Group {
   printed.name = 'print';
   group.add(printed);
 
-  const desk = new THREE.Mesh(new THREE.CircleGeometry(1400, 64), new THREE.MeshStandardMaterial({ color: 0x04090b, roughness: 1 }));
+  const desk = new THREE.Mesh(new THREE.CircleGeometry(1400, 64), new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 1 }));
   desk.rotation.x = -Math.PI / 2;
   desk.position.y = -1.6;
   desk.receiveShadow = true;
@@ -82,17 +83,18 @@ export function buildMat(): THREE.Group {
 /** Softboxes, so metal and clear coat have something to reflect. */
 export function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070c0e);
+  scene.background = new THREE.Color(0x4a4e52);
   const box = (w: number, h: number, color: THREE.Color, position: [number, number, number]) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
     mesh.position.set(...position);
     mesh.lookAt(0, 0, 0);
     scene.add(mesh);
   };
-  box(9, 4.5, new THREE.Color(9, 8.6, 7.8), [-5, 8, -3]);
-  box(2, 9, new THREE.Color(3.4, 5.4, 6), [9, 3, 1]);
-  box(10, 1.4, new THREE.Color(5, 5.4, 5.6), [0, 5, 9]);
-  box(3, 3, new THREE.Color(2.6, 1.7, 0.9), [-9, 1.5, 5]);
+  // Big and gentle rather than small and hot: metal shows broad highlights instead of glare.
+  box(18, 14, new THREE.Color(2.6, 2.55, 2.45), [-3, 10, 3]);
+  box(18, 6, new THREE.Color(3.2, 3.3, 3.4), [1, 4, -10]);
+  box(4, 9, new THREE.Color(1.5, 1.8, 2), [10, 3, 1]);
+  box(4, 4, new THREE.Color(1.5, 1.2, 0.9), [-10, 2, 4]);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const texture = pmrem.fromScene(scene, 0.03).texture;
   pmrem.dispose();
