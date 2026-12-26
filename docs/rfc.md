@@ -34,6 +34,7 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 | Montar | `add_part`, `move_part`, `remove_part`, `connect`, `disconnect` |
 | Mostrar | `point_at`, `clear_pointers`, `trace_net`, `set_view`, `set_hologram` |
 | Desenhar | `sketch`, `erase_sketch` |
+| Anotar | `add_note` |
 | Conferir | `set_pin_status` |
 | Voltar | `undo`, `redo`, `clear_workspace` |
 
@@ -45,13 +46,35 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 - **Definição (`PartDef`):** medidas, terminais e quais terminais já são o mesmo nó por dentro. Uma placa nova é uma definição nova, mais um modelo 3D.
 - **Terminal:** sempre `peça.pino`, como `board1.A0`, `pot1.W` ou `bb1.j12`. Rótulos repetidos na placa ganham número: `G_1` a `G_5`, `3V_1` a `3V_3`.
 - **Fio (`Wire`):** dois terminais, cor e quem ligou.
+- **Feed:** o que aconteceu e o que foi anotado, em ordem. É salvo junto com a bancada e o desfazer não mexe nele.
 - **Rede:** não fica guardada. É calculada a partir dos fios, das trilhas da protoboard e das pernas.
 
 ## Ao vivo
 
-Depois de cada chamada o servidor manda o estado inteiro e o evento para todas as telas. O estado é pequeno, uns poucos KB, então mandar tudo evita uma classe inteira de bugs de sincronia. A cena compara com o que já tem e anima só a diferença: o fio cresce, a peça desce, o pino acende.
+Depois de cada chamada o servidor manda o estado inteiro e o evento para todas as telas. O estado é pequeno, uns poucos KB mais o feed (no máximo 500 entradas, perto de 100 KB), e num servidor local mandar tudo evita uma classe inteira de bugs de sincronia. A cena compara com o que já tem e anima só a diferença: o fio cresce, a peça desce, o pino acende.
 
 A demo usa o mesmo motor dentro da página, sem servidor. Por isso ela não é uma versão paralela.
+
+## Feed e notas
+
+A bancada é uma visão em comum: duas pessoas olhando para as mesmas coisas. O feed não é chat. Ele fica embaixo à direita, com o mais novo embaixo, e mostra duas coisas na mesma linha do tempo:
+
+- **Ações:** o que você e o Claude fizeram, numa linha curta.
+- **Notas:** o que o Claude quer deixar registrado, por exemplo que A0 é uma porta analógica e não recebe nada digital. Ficam maiores, com um filete na cor de quem escreveu, sem balão.
+
+**A ferramenta.** `add_note` recebe `text`, de até 600 caracteres. Está em `src/core/tools.ts` como as outras, então vale para a tela e para o MCP. Hoje só o Claude tem um jeito de usá-la: a tela não tem campo para escrever.
+
+**Referências.** Cada pino, furo ou peça citado é um link dentro da frase, `[texto](ref)`:
+
+```
+[A0](board1.A0) é analógica. O meio do [potenciômetro](pot1) chega pelo [furo j12](bb1.j12).
+```
+
+Todas as referências são conferidas antes de gravar. Uma que não existe na bancada, ou um link mal escrito, volta como erro para o Claude e nada é gravado. As ações usam a mesma marcação, por isso os pinos delas também são links. Se a peça sair depois, o nome continua no texto e deixa de ser link.
+
+**Na tela.** Passar o mouse num link acende o ponto na cena, só para quem passou. Clicar leva a câmera até ele. Clicar num pino na cena filtra o feed para o que cita aquele pino, e "Ver tudo" desfaz. Quem está lendo o que é antigo não é puxado para baixo: aparece o botão "Ir para o mais novo".
+
+**O que fica de fora.** As leituras (`get_workspace`, `describe_part`, `list_catalog`) e os movimentos de câmera feitos por você. Quando o feed enche, as ações antigas saem antes das notas. O Claude recebe as últimas 20 notas em `get_workspace`, então uma sessão nova sabe o que já foi dito.
 
 ## Pinos e confiança
 
@@ -80,6 +103,7 @@ Se a máquina não acompanhar, a resolução da cena cai sozinha.
 - A protoboard simplificada tem 30 linhas e trilhas laterais contínuas. Algumas reais têm a trilha partida no meio.
 - O módulo relé e a fonte são desenhos típicos, não cópias das suas peças.
 - A checagem conhece erros comuns. Ela não calcula corrente nem tensão.
+- Uma peça nova pode herdar o id de uma que saiu (`led1`). Aí uma nota antiga sobre a primeira passa a apontar para a segunda.
 
 ## Decisões em aberto
 

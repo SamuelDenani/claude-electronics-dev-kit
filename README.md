@@ -31,6 +31,7 @@ Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 
 - **Ligar um fio:** arraste de um pino até outro.
 - **Ver um pino:** passe o mouse para a lupa, clique para os detalhes.
+- **Ler o diário:** passe o mouse num pino citado para acendê-lo, clique para a câmera ir até ele. Clicar num pino na cena mostra só o que fala dele.
 - **Mover uma peça:** clique nela e depois arraste. Perto da protoboard, as pernas encaixam nos furos.
 - **Girar a cena:** arraste o fundo. Role para aproximar.
 - **Atalhos:** Cmd+Z desfaz, Cmd+Shift+Z refaz, Delete tira a peça ou o fio, Esc solta tudo.
