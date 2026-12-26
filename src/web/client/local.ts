@@ -1,0 +1,64 @@
+import { Engine, POTENTIOMETER_SCRIPT, emptyWorkspace, playScript, type Actor, type ScriptStep, type Workspace } from '../../core/index.js';
+import type { KitClient, Snapshot } from './client.js';
+
+const STORE = 'claude-electronics-dev-kit:workspace';
+
+const load = (): Workspace | undefined => {
+  try {
+    const raw = localStorage.getItem(STORE);
+    const ws = raw ? (JSON.parse(raw) as Workspace) : undefined;
+    return ws?.version === 1 ? ws : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Runs the core in the page. Same engine, same tools, no server. */
+export class LocalClient implements KitClient {
+  private engine: Engine;
+  private listeners = new Set<() => void>();
+  snapshot: Snapshot | undefined;
+
+  private constructor(ws: Workspace) {
+    this.engine = new Engine(ws);
+    this.engine.subscribe(() => this.publish());
+    this.publish();
+  }
+
+  static async open(): Promise<LocalClient> {
+    const saved = load();
+    if (saved) return new LocalClient({ ...saved, hologram: 0 });
+    const client = new LocalClient(emptyWorkspace());
+    await playScript((tool, input, actor) => client.engine.call(tool, input, actor), POTENTIOMETER_SCRIPT);
+    return client;
+  }
+
+  private publish(): void {
+    const { engine } = this;
+    this.snapshot = {
+      ws: engine.workspace, events: [...engine.events], last: engine.events.at(-1),
+      canUndo: engine.canUndo, canRedo: engine.canRedo, mode: 'demo', link: 'open',
+    };
+    try {
+      localStorage.setItem(STORE, JSON.stringify(engine.workspace));
+    } catch { /* private window: the bench just is not remembered */ }
+    this.listeners.forEach((l) => l());
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  call(tool: string, input: unknown = {}, actor: Actor = 'human') {
+    return this.engine.call(tool, input, actor);
+  }
+
+  setCapture(capture: () => string): void {
+    this.engine.host = { capture: async () => capture() };
+  }
+
+  play(script: ScriptStep[], signal: AbortSignal): Promise<void> {
+    return playScript((tool, input, actor) => this.engine.call(tool, input, actor), script, { pause: true, signal });
+  }
+}

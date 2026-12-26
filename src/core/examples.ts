@@ -31,7 +31,11 @@ export const POTENTIOMETER_SCRIPT: ScriptStep[] = [
   { tool: 'connect', input: { from: 'board1.A0', to: 'bb1.j12' }, hold: 1000 },
   { tool: 'connect', input: { from: 'board1.G_1', to: 'bb1.j14' }, hold: 1000 },
   { tool: 'check_circuit', input: {}, hold: 500 },
-  { tool: 'point_at', input: { targets: [{ terminal: 'pot1.W', message: 'O meio do potenciômetro vai no A0' }] }, hold: 0 },
+  {
+    tool: 'point_at',
+    input: { targets: [{ terminal: 'board1.A0', message: 'A leitura entra aqui' }, { terminal: 'pot1.W', message: 'O meio vai no A0' }] },
+    hold: 0,
+  },
 ];
 
 export async function playScript(

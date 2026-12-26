@@ -1,7 +1,12 @@
 import { CATALOG, PITCH } from './catalog.js';
 import type { Part, PartDef, TerminalDef, Workspace } from './types.js';
 
-export class ToolError extends Error {}
+/** `message` is for the model, in English. `human` is the same thing for the person at the screen. */
+export class ToolError extends Error {
+  constructor(message: string, readonly human: string = message) {
+    super(message);
+  }
+}
 
 export interface Point { x: number; y: number; z: number }
 

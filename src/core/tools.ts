@@ -49,7 +49,7 @@ const terminalRef = z.string().describe('A terminal as "part.terminal": "board1.
 const rotation = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
 const point = z.tuple([z.number(), z.number()]).describe('[x, z] in millimetres on the bench. x grows right, z grows toward the viewer.');
 
-const WIRE_COLORS: Partial<Record<PinRole, string>> = { '3v3': '#e5484d', '5v': '#e5484d', '12v': '#f2c14e', gnd: '#4b5157', vin: '#e5484d' };
+const WIRE_COLORS: Partial<Record<PinRole, string>> = { '3v3': '#e5484d', '5v': '#e5484d', '12v': '#f2c14e', gnd: '#565e64', vin: '#e5484d' };
 const SIGNAL_COLORS = ['#f2a65a', '#6fb7ff', '#8fd694', '#d9c7ff', '#f4f1ea'];
 
 const nextId = (prefix: string, taken: Record<string, unknown>) => {
@@ -61,7 +61,8 @@ const nextId = (prefix: string, taken: Record<string, unknown>) => {
 const labelOf = (ws: Workspace, ref: string) => findTerminal(ws, ref).terminal.label;
 const placeOf = (ws: Workspace, ref: string) => {
   const { part, terminal } = findTerminal(ws, ref);
-  return part.kind === 'nodemcu-v3' ? terminal.label : `${terminal.label} de ${part.label}`;
+  if (part.kind === 'nodemcu-v3') return terminal.label;
+  return part.kind === 'breadboard-400' ? `furo ${terminal.label}` : `${terminal.label} (${part.label})`;
 };
 
 function pinInfo(ws: Workspace, ref: string) {
@@ -88,12 +89,12 @@ function settle(ws: Workspace, part: Part): void {
   if (mount) {
     const taken = occupiedHoles(ws, part.id);
     const clash = Object.values(mount.holes).find((hole) => taken.has(hole));
-    if (clash) throw new ToolError(`Hole ${clash} is already taken by ${taken.get(clash)}.`);
+    if (clash) throw new ToolError(`Hole ${clash} is already taken by ${taken.get(clash)}.`, 'Já tem algo nesse furo.');
     part.mount = mount;
     return;
   }
   const other = overlapping(ws, part, 0);
-  if (other) throw new ToolError(`${part.id} would sit on top of ${other.id}. Pick another spot.`);
+  if (other) throw new ToolError(`${part.id} would sit on top of ${other.id}. Pick another spot.`, `Aí já está ${other.label}.`);
 }
 
 function place(ws: Workspace, part: Part, at: { position?: [number, number]; hole?: string }): void {
@@ -102,7 +103,7 @@ function place(ws: Workspace, part: Part, at: { position?: [number, number]; hol
     if (findTerminal(ws, at.hole).part.kind !== 'breadboard-400') throw new ToolError(`${at.hole} is not a breadboard hole.`);
     Object.assign(part, positionForHole(ws, part, at.hole));
     settle(ws, part);
-    if (!part.mount) throw new ToolError(`With the first leg in ${at.hole} the other legs miss the holes. Try another hole or rotation.`);
+    if (!part.mount) throw new ToolError(`With the first leg in ${at.hole} the other legs miss the holes. Try another hole or rotation.`, 'As pernas não caem todas em furos.');
     return;
   }
   Object.assign(part, at.position ? { x: at.position[0], z: at.position[1] } : freeSpot(ws, part));
@@ -215,7 +216,7 @@ export const TOOLS: Tool[] = [
       if (!part) throw new ToolError(`There is no part "${input.part}".`);
       const riders = Object.values(ws.parts).filter((p) => p.mount?.board === part.id);
       if (riders.length && input.rotation !== undefined && input.rotation !== part.rotation) {
-        throw new ToolError(`Take the parts out of ${part.id} before rotating it.`);
+        throw new ToolError(`Take the parts out of ${part.id} before rotating it.`, 'Tire as peças da protoboard antes de girar.');
       }
       const before = { x: part.x, z: part.z };
       part.rotation = input.rotation ?? part.rotation;
@@ -261,11 +262,11 @@ export const TOOLS: Tool[] = [
       const taken = occupiedHoles(ws);
       for (const [i, ref] of [from, to].entries()) {
         if (ends[i]!.part.kind === 'breadboard-400' && taken.has(ref)) {
-          throw new ToolError(`Hole ${ref} is already taken by ${taken.get(ref)}. Use another hole in the same row.`);
+          throw new ToolError(`Hole ${ref} is already taken by ${taken.get(ref)}. Use another hole in the same row.`, 'Esse furo já está ocupado. Use outro da mesma linha.');
         }
       }
       if (Object.values(ws.wires).some((w) => (w.from === from && w.to === to) || (w.from === to && w.to === from))) {
-        throw new ToolError(`${from} and ${to} are already wired together.`);
+        throw new ToolError(`${from} and ${to} are already wired together.`, 'Esses dois já estão ligados.');
       }
       const id = nextId('w', ws.wires);
       const { netOf } = buildNets(ws);
@@ -278,7 +279,7 @@ export const TOOLS: Tool[] = [
       };
       const findings = checkCircuit(ws).filter((f) => f.severity !== 'info');
       return {
-        summary: `Ligou ${placeOf(ws, from)} em ${placeOf(ws, to)}`,
+        summary: `Ligou ${placeOf(ws, from)} com ${placeOf(ws, to)}`,
         touched: [from, to],
         data: { wire: ws.wires[id], findings },
       };
@@ -294,7 +295,7 @@ export const TOOLS: Tool[] = [
       const wire = ws.wires[id];
       if (!wire) throw new ToolError(`There is no wire "${id}". Wires: ${Object.keys(ws.wires).join(', ') || 'none'}.`);
       delete ws.wires[id];
-      return { summary: `Tirou o fio de ${placeOf(ws, wire.from)} para ${placeOf(ws, wire.to)}`, touched: [wire.from, wire.to] };
+      return { summary: `Tirou o fio entre ${placeOf(ws, wire.from)} e ${placeOf(ws, wire.to)}`, touched: [wire.from, wire.to] };
     },
   }),
   tool({
@@ -314,7 +315,7 @@ export const TOOLS: Tool[] = [
       ws.pointers = [...kept, ...added];
       if (focus) ws.view = { name: 'focus', target: targets[0]!.terminal, seq: ws.view.seq + 1 };
       return {
-        summary: `Apontou ${targets.map((t) => labelOf(ws, t.terminal)).join(', ')}`,
+        summary: `Apontou ${targets.map((t) => placeOf(ws, t.terminal)).join(', ')}`,
         touched: [...refs],
         data: { pins: targets.map((t) => pinInfo(ws, t.terminal)) },
       };
@@ -460,7 +461,7 @@ export const TOOLS: Tool[] = [
     input: z.object({}),
     run: ({ history }) => {
       const what = history.undo();
-      if (!what) throw new ToolError('Nothing to undo.');
+      if (!what) throw new ToolError('Nothing to undo.', 'Nada para desfazer.');
       return { summary: `Desfez: ${what}` };
     },
   }),
@@ -471,7 +472,7 @@ export const TOOLS: Tool[] = [
     input: z.object({}),
     run: ({ history }) => {
       const what = history.redo();
-      if (!what) throw new ToolError('Nothing to redo.');
+      if (!what) throw new ToolError('Nothing to redo.', 'Nada para refazer.');
       return { summary: `Refez: ${what}` };
     },
   }),

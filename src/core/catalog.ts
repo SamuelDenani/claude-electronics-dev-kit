@@ -197,7 +197,7 @@ const DEFINITIONS: PartDef[] = [
     kind: 'dc-motor',
     name: 'Motor DC (provável RS-385SH)',
     short: 'Motor DC',
-    size: { w: 28, d: 50, h: 28 },
+    size: { w: 28, d: 70, h: 28 },
     terminals: [
       screw('M+', -7.5, 21, 21, 'passive', 'Um fio do motor. Trocar os dois inverte o giro'),
       screw('M-', 7.5, 21, 21, 'passive', 'O outro fio do motor'),
