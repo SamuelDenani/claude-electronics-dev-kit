@@ -1,14 +1,17 @@
 {
   "name": "claude-electronics-dev-kit",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.1.0",
+  "description": "A live 3D bench where a person and Claude point at pins and build circuits together.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "npm run build && tsx src/server/index.ts",
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "build:demo": "vite build --mode demo",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -16,7 +19,8 @@
     "react-dom": "^19.3.1",
     "three": "^0.180.0",
     "ws": "^8.23.4",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -26,10 +30,14 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.4.0",
     "playwright": "^1.66.1",
-    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
   }
 }

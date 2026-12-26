@@ -1,0 +1,107 @@
+import type { AddressInfo } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { TOOLS, emptyWorkspace } from '../src/core/index.js';
+import { createKitServer, type KitServer } from '../src/server/app.js';
+import type { ServerMessage } from '../src/server/protocol.js';
+import { WorkspaceStore } from '../src/server/store.js';
+
+let kit: KitServer;
+let base: string;
+let mcp: Client;
+
+beforeEach(async () => {
+  kit = createKitServer(emptyWorkspace());
+  await new Promise<void>((r) => kit.http.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(kit.http.address() as AddressInfo).port}`;
+  mcp = new Client({ name: 'test', version: '0' });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+});
+afterEach(async () => {
+  await mcp.close();
+  kit.http.closeAllConnections();
+  kit.http.close();
+});
+
+/** A stand-in for the browser. */
+async function openUi(origin = base) {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/live`, { origin });
+  const inbox: ServerMessage[] = [];
+  socket.on('message', (raw) => {
+    const message = JSON.parse(String(raw)) as ServerMessage;
+    inbox.push(message);
+    if (message.type === 'capture') socket.send(JSON.stringify({ type: 'captured', id: message.id, data: 'cGl4ZWxz' }));
+  });
+  await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+  const until = async <T extends ServerMessage>(test: (m: ServerMessage) => m is T): Promise<T> => {
+    for (let i = 0; i < 200; i++) {
+      const hit = inbox.find(test);
+      if (hit) return hit;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error('The message never came');
+  };
+  return { socket, until };
+}
+type Result = { isError?: boolean; content: { type: string; text?: string; data?: string }[] };
+const use = async (name: string, args: Record<string, unknown> = {}) => (await mcp.callTool({ name, arguments: args })) as Result;
+
+describe('MCP', () => {
+  it('offers exactly the tools of the registry', async () => {
+    const { tools } = await mcp.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.filter((t) => t.audience.includes('agent')).map((t) => t.name).sort());
+  });
+  it('shows the user, live, what the agent points at', async () => {
+    const ui = await openUi();
+    await use('point_at', { targets: [{ terminal: 'board1.A0', message: 'Aqui' }] });
+    const seen = await ui.until((m): m is Extract<ServerMessage, { type: 'state' }> => m.type === 'state' && m.state.ws.pointers.length > 0);
+    expect(seen.state.ws.pointers[0]).toMatchObject({ terminal: 'board1.A0', message: 'Aqui', by: 'agent' });
+    expect(seen.state.last?.actor).toBe('agent');
+    ui.socket.close();
+  });
+  it('lets the agent see what the user did by hand', async () => {
+    const ui = await openUi();
+    ui.socket.send(JSON.stringify({ type: 'call', id: 1, tool: 'add_part', input: { kind: 'led' } }));
+    await ui.until((m): m is Extract<ServerMessage, { type: 'result' }> => m.type === 'result' && m.ok);
+    const { content } = await use('get_workspace');
+    expect(JSON.parse(content[0]!.text!).parts.map((p: { id: string }) => p.id)).toContain('led1');
+    ui.socket.close();
+  });
+  it('warns that a pin was never checked, and refuses to check it for the user', async () => {
+    const { content } = await use('point_at', { targets: [{ terminal: 'board1.A0' }] });
+    expect(content[0]!.text).toContain('Not checked against the real board');
+    const refused = await use('set_pin_status', { terminal: 'board1.A0', status: 'verified' });
+    expect(refused.isError).toBe(true);
+  });
+  it('captures the screen only while a UI is open', async () => {
+    expect((await use('capture_view')).isError).toBe(true);
+    const ui = await openUi();
+    expect((await use('capture_view')).content[0]).toMatchObject({ type: 'image', data: 'cGl4ZWxz' });
+    ui.socket.close();
+  });
+});
+
+describe('access', () => {
+  it('turns away other websites and other hosts', async () => {
+    await expect(openUi('https://evil.example')).rejects.toThrow();
+    const response = await fetch(`${base}/api/tools`, { headers: { origin: 'https://evil.example' } });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe('store', () => {
+  it('keeps the last state and reads it back', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'kit-'));
+    const store = new WorkspaceStore(dir);
+    expect(await store.load()).toBeUndefined();
+    const ws = emptyWorkspace();
+    await Promise.all([store.save({ ...ws, name: 'a' }), store.save({ ...ws, name: 'b' })]);
+    expect((await store.load())!.name).toBe('b');
+    expect(JSON.parse(await readFile(store.file, 'utf8')).version).toBe(1);
+  });
+});

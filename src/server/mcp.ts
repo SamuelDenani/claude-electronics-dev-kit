@@ -1,0 +1,56 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { TOOLS, type Engine } from '../core/index.js';
+
+const INSTRUCTIONS = `A shared 3D bench with a replica of the user's electronics board. The user sees every call happen live and edits the same bench by hand.
+Read get_workspace first. Prefer showing over telling: point_at a pin while you explain it, with a short message in the user's language.
+Pins that are not "verified" were never checked on the real board. Say so, and ask the user to read the printed label before plugging anything in.
+Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.`;
+
+/** The registry, spoken in MCP. There is no bench logic here on purpose. */
+function createMcpServer(engine: Engine): McpServer {
+  const server = new McpServer({ name: 'electronics', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  for (const tool of TOOLS) {
+    if (!tool.audience.includes('agent')) continue;
+    server.registerTool(
+      tool.name,
+      {
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.input.shape,
+        annotations: { readOnlyHint: tool.readOnly, destructiveHint: ['clear_workspace', 'remove_part'].includes(tool.name), openWorldHint: false },
+      },
+      async (input: unknown) => {
+        try {
+          const { summary, data, image } = await engine.call(tool.name, input, 'agent');
+          return {
+            content: [
+              ...(image ? [{ type: 'image' as const, data: image.data, mimeType: image.mimeType }] : []),
+              { type: 'text' as const, text: data === undefined ? summary : JSON.stringify(data, null, 1) },
+            ],
+          };
+        } catch (error) {
+          return { isError: true, content: [{ type: 'text' as const, text: (error as Error).message }] };
+        }
+      },
+    );
+  }
+  return server;
+}
+
+/** Stateless: each request gets its own short-lived server over the one engine. */
+export async function handleMcp(engine: Engine, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST' }).end();
+    return;
+  }
+  const server = createMcpServer(engine);
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  res.on('close', () => {
+    void transport.close();
+    void server.close();
+  });
+  await server.connect(transport);
+  await transport.handleRequest(req, res);
+}

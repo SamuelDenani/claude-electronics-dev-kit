@@ -108,7 +108,8 @@ describe('engine', () => {
     await call(engine, 'remove_part', { part: 'bb1' });
     expect(Object.keys(engine.workspace.parts)).toEqual(['board1']);
     expect(engine.workspace.wires).toEqual({});
-    expect(engine.workspace.pointers).toEqual([]);
+    // What pointed at the potentiometer goes, what points at the board stays.
+    expect(engine.workspace.pointers.map((p) => p.terminal)).toEqual(['board1.A0']);
   });
   it('gives every tool a unique snake_case name', () => {
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
