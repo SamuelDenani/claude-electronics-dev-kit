@@ -66,7 +66,7 @@ export class Stage {
   private wheel = { at: 0, mouse: false };
   /** Last place the pointer was seen on the canvas. */
   private pointer?: { x: number; y: number };
-  private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'place'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
+  private drag?: { kind: 'camera' | 'wire' | 'part' | 'pen' | 'place'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
   selection?: Selection;
   mode: StageMode = 'select';
   hover?: string;
@@ -105,7 +105,7 @@ export class Stage {
 
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 70, maxDistance: 620, zoomSpeed: 0.8, rotateSpeed: 0.75, zoomToCursor: true });
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.addEventListener('start', () => {
       this.flight = undefined;
       this.steered = true;
@@ -467,8 +467,8 @@ export class Stage {
       if (!e.isPrimary || e.button !== 0) return;
       const { x, y } = at(e);
       const radius = e.pointerType === 'touch' ? 24 : 15;
-      this.drag = { kind: 'orbit', startX: x, startY: y, moved: false };
-      // A modifier always means the camera (Shift pans), whatever is under the pointer.
+      this.drag = { kind: 'camera', startX: x, startY: y, moved: false };
+      // A modifier always means the camera (Shift turns it), whatever is under the pointer.
       const camera = e.shiftKey || e.altKey || e.metaKey || e.ctrlKey;
       if (this.placing) {
         this.drag.kind = 'place';
@@ -490,7 +490,7 @@ export class Stage {
           this.drag.offset = p ? new THREE.Vector3(view.part.x - p.x, 0, view.part.z - p.z) : new THREE.Vector3();
         }
       }
-      this.controls.enabled = this.drag.kind === 'orbit' || this.drag.kind === 'place';
+      this.controls.enabled = this.drag.kind === 'camera' || this.drag.kind === 'place';
       if (!this.controls.enabled) this.canvas.setPointerCapture(e.pointerId);
       this.wake();
     }, { capture: true });
@@ -510,7 +510,7 @@ export class Stage {
       if (!drag.moved && drag.kind === 'part') this.on.onSelect({ type: 'part', id: drag.from! });
       drag.moved = true;
       this.wake();
-      if (drag.kind === 'orbit') this.setHover(undefined, false);
+      if (drag.kind === 'camera') this.setHover(undefined, false);
       if (drag.kind === 'wire') this.previewWire(x, y, e.pointerType === 'touch' ? 30 : 20);
       if (drag.kind === 'part') this.previewMove(x, y);
       if (drag.kind === 'pen') this.previewPen(x, y);

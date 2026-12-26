@@ -16,8 +16,8 @@ const MENU = [
   { id: 'boards', name: 'Placas', icon: PART_ICONS['nodemcu-v3'], kinds: ['nodemcu-v3'] },
 ];
 const GESTURES = [
-  ['Girar', 'Dois dedos, ou arraste o fundo'],
-  ['Deslocar', 'Shift e dois dedos, ou botão direito'],
+  ['Girar', 'Dois dedos, ou arraste com o botão direito'],
+  ['Deslocar', 'Arraste o fundo, ou Shift e dois dedos'],
   ['Zoom', 'Pinça, ou roda do mouse'],
   ['Mover peça', 'Arraste a peça'],
   ['Puxar fio', 'Arraste de um pino até outro'],
@@ -171,8 +171,13 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       if (balloon || e.ctrlKey) e.preventDefault();
       if (balloon) canvas.current!.dispatchEvent(new WheelEvent('wheel', e));
     };
+    // The right button turns the camera, so the browser menu stays off the scene.
+    const noMenu = (e: MouseEvent) => {
+      if (e.target === canvas.current || (e.target as Element).closest('.callout')) e.preventDefault();
+    };
     el.addEventListener('wheel', pass, { passive: false });
-    return () => el.removeEventListener('wheel', pass);
+    el.addEventListener('contextmenu', noMenu);
+    return () => { el.removeEventListener('wheel', pass); el.removeEventListener('contextmenu', noMenu); };
   }, []);
 
   const play = async () => {
@@ -200,7 +205,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   return (
     <div className={`bench mode-${mode} ${help ? 'has-help' : ''}`} ref={root}
       onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.tray')) setMenu(undefined); }}>
-      <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, Shift e dois dedos deslocam, pinça aproxima." />
+      <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, arrastar o fundo desloca, pinça aproxima." />
       <Overlay ws={ws} hover={hover} handle={overlay}
         open={(id) => select({ type: 'terminal', id })} close={(terminal) => run('clear_pointers', { terminal })} />
 

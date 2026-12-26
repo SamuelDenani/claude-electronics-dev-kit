@@ -1,5 +1,5 @@
 // Run one half with `wire` or `draw`, or both with no argument.
-// Drives the bench with a real pointer: wire two pins, undo, select a pin, verify it, move a part, draw, play the demo.
+// Drives the bench with a real pointer: move and turn the camera, wire two pins, undo, select a pin, verify it, move a part, draw, play the demo.
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -41,6 +41,34 @@ await page.evaluate(() => __client.call('set_view', { view: 'top' }));
 await page.evaluate(() => __stage.settle());
 const only = process.argv[2];
 if (only !== 'draw') {
+// Left drag on the mat moves the view; the right button turns it, even over a part.
+const view = () => page.evaluate(() => {
+  __stage.settle();
+  const { camera, controls } = __stage;
+  return { target: controls.target.toArray(), offset: camera.position.clone().sub(controls.target).toArray() };
+});
+const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])) > 1;
+await page.evaluate(() => {
+  addEventListener('contextmenu', (e) => { window.__menu = !e.defaultPrevented; });
+});
+const start = await view();
+await drag({ x: 200, y: 410 }, { x: 260, y: 430 });
+const panned = await view();
+check('dragging the mat moves the view without turning it', far(start.target, panned.target) && !far(start.offset, panned.offset));
+const boardAt = (await ws()).parts.bb1;
+const spot = await page.evaluate(() => __stage.project({ x: -35.56 - 26.4, y: 8.5, z: 39.8 }));
+await page.mouse.move(spot.x, spot.y);
+await page.mouse.down({ button: 'right' });
+// Upwards, because the top view cannot tilt any further the other way.
+await page.mouse.move(spot.x + 60, spot.y - 60, { steps: 4 });
+await page.mouse.up({ button: 'right' });
+const turned = await view();
+const boardNow = (await ws()).parts.bb1;
+check('the right button turns the camera and leaves the part where it is', far(panned.offset, turned.offset) && boardNow.x === boardAt.x && boardNow.z === boardAt.z);
+check('the right button opens no browser menu', (await page.evaluate(() => window.__menu)) === false);
+await page.evaluate(() => __client.call('set_view', { view: 'iso' }));
+await page.evaluate(() => __client.call('set_view', { view: 'top' }));
+await page.evaluate(() => __stage.settle());
 await drag(await at('board1.D1'), await at('bb1.j20'));
 await until('drag from D1 to j20 lays a wire', async () => Object.values((await ws()).wires).some((w) => w.from === 'board1.D1' && w.to === 'bb1.j20' && w.by === 'human'));
 await page.keyboard.press('Control+z');

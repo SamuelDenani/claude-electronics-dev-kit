@@ -37,7 +37,7 @@ Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 - **Balões:** quem apontou está escrito no alto. Clique para os detalhes, no × para fechar.
 - **Ler o diário:** passe o mouse num pino citado para acendê-lo, clique para a câmera ir até ele. Clicar num pino na cena mostra só o que fala dele.
 - **Câmera no trackpad:** dois dedos giram, Shift e dois dedos deslocam, pinça aproxima.
-- **Câmera no mouse:** arraste o fundo para girar, botão direito desloca, a roda aproxima.
+- **Câmera no mouse:** arraste o fundo para deslocar, botão direito gira, a roda aproxima.
 - **Atalhos:** Cmd+Z desfaz, Cmd+Shift+Z refaz, Esc cancela ou solta a seleção.
 
 Quando o Claude começa a usar a bancada e nenhuma aba está conectada, o servidor abre o navegador nela.
