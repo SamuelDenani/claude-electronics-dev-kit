@@ -173,8 +173,10 @@ describe('feed and notes', () => {
   });
 
   it('opens a bench saved before there was a feed', async () => {
-    const { feed: _, ...old } = emptyWorkspace();
+    const { feed: _, ...old } = (await bench()).workspace;
     const engine = new Engine(old as never);
+    expect(engine.workspace.feed).toEqual([]);
+    expect(engine.workspace).toMatchObject({ parts: old.parts, wires: old.wires });
     await note(engine, 'Oi');
     expect(engine.workspace.feed).toHaveLength(1);
   });
