@@ -55,6 +55,7 @@ export class WireView {
         : [this.piece(new THREE.CylinderGeometry(0.62, 0.62, 3, 12), tin(), end.point, 0.6)];
       if (i === 1) this.far = parts;
     });
+    this.group.traverse((o) => { o.userData.wire = wire.id; });
   }
 
   private piece(geometry: THREE.BufferGeometry, material: THREE.Material, at: THREE.Vector3, dy: number): THREE.Mesh {

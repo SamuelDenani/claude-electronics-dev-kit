@@ -130,3 +130,41 @@ export function freeSpot(ws: Workspace, part: Part): { x: number; z: number } {
   }
   return { x: 0, z: 0 };
 }
+
+/**
+ * Where a part lands when it is let go near x, z: legs snap to the holes under them, anything else to the mat's dots.
+ * `fits` is false when something is already there.
+ */
+export function snapPlacement(ws: Workspace, part: Part, at: { x: number; z: number }): { part: Part; fits: boolean } {
+  const free: Part = { ...part, x: at.x, z: at.z, mount: undefined };
+  const snapped = snapToHoles(ws, free) ?? { ...free, x: snap(at.x), z: snap(at.z) };
+  const mount = holesUnder(ws, snapped);
+  if (!mount) return { part: snapped, fits: !overlapping(ws, snapped, 0) };
+  const taken = occupiedHoles(ws, part.id);
+  return { part: { ...snapped, mount }, fits: !Object.values(mount.holes).some((hole) => taken.has(hole)) };
+}
+
+function snapToHoles(ws: Workspace, part: Part): Part | undefined {
+  const def = defOf(part);
+  if (!def.mountable) return undefined;
+  const probe: Workspace = { ...ws, parts: { ...ws.parts, [part.id]: part } };
+  const leg = terminalPoint(probe, `${part.id}.${def.terminals[0]!.id}`);
+  for (const board of Object.values(ws.parts)) {
+    if (board.kind !== 'breadboard-400') continue;
+    let best: Point | undefined;
+    let bestDistance = 2.2;
+    for (const t of defOf(board).terminals) {
+      const hole = terminalPoint(ws, `${board.id}.${t.id}`);
+      const distance = Math.hypot(hole.x - leg.x, hole.z - leg.z);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = hole;
+      }
+    }
+    if (best) {
+      const moved = { ...part, x: part.x + best.x - leg.x, z: part.z + best.z - leg.z };
+      if (holesUnder(ws, moved)) return moved;
+    }
+  }
+  return undefined;
+}

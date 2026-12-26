@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { defOf, holesUnder, overlapping, snap, terminalPoint, baseHeight, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
+import { defOf, terminalPoint, baseHeight, snapPlacement, type Actor, type KitEvent, type Part, type Workspace } from '../../core/index.js';
 import { GlassCompositor, type GlassPanel } from './glass.js';
 import { PointerView, buildScanPlane, buildSketch } from './light.js';
 import { buildMat, studioEnvironment } from './mat.js';
 import { FONT, LIGHT, holoFill, setScan } from './materials.js';
+import { nearestTerminal, onPlane, pick, project, type PickScene, type Selection } from './pick.js';
 import { buildPart } from './parts.js';
 import { WireView, wireCurve } from './wires.js';
 
@@ -21,7 +22,7 @@ export interface StageCallbacks {
   onFrame(): void;
 }
 
-export type Selection = { type: 'terminal' | 'part' | 'wire'; id: string };
+export type { Selection };
 
 interface PartView { part: Part; key: string; group: THREE.Group; target: THREE.Vector3; settle: number }
 
@@ -57,8 +58,7 @@ export class Stage {
   private width = 1;
   private height = 1;
   private inset = { left: 0, right: 0, top: 0, bottom: 0 };
-  private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'idle'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
-  private raycaster = new THREE.Raycaster();
+  private drag?: { kind: 'wire' | 'part' | 'pen' | 'orbit' | 'idle'; startX: number; startY: number; moved: boolean; from?: string; offset?: THREE.Vector3; target?: Selection; line?: THREE.Mesh; points?: [number, number][]; preview?: THREE.Object3D; over?: string };
   selection?: Selection;
   mode: StageMode = 'select';
   hover?: string;
@@ -307,9 +307,16 @@ export class Stage {
 
   // --- screen <-> scene --------------------------------------------------------------------------------------
 
+  private get pickScene(): PickScene {
+    return {
+      ws: this.ws!, camera: this.camera, width: this.width, height: this.height,
+      parts: [...this.parts.values()].map((v) => v.group),
+      wires: [...this.wires].map(([id, v]) => ({ id, group: v.group, curve: v.curve })),
+    };
+  }
+
   project(point: { x: number; y: number; z: number }): ScreenPoint {
-    const v = new THREE.Vector3(point.x, point.y, point.z).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height, visible: v.z < 1 };
+    return project(this.pickScene, point);
   }
 
   projectTerminal(ref: string): ScreenPoint | undefined {
@@ -317,54 +324,9 @@ export class Stage {
     return this.project(terminalPoint(this.ws, ref));
   }
 
-  private nearestTerminal(x: number, y: number, radius: number, except?: string): string | undefined {
-    if (!this.ws) return undefined;
-    let best: string | undefined;
-    let bestScore = radius;
-    for (const part of Object.values(this.ws.parts)) {
-      const isBreadboard = part.kind === 'breadboard-400';
-      for (const t of defOf(part).terminals) {
-        const ref = `${part.id}.${t.id}`;
-        if (ref === except) continue;
-        const p = this.project(terminalPoint(this.ws, ref));
-        const distance = Math.hypot(p.x - x, p.y - y) + (isBreadboard ? 2 : 0);
-        if (distance < bestScore) {
-          bestScore = distance;
-          best = ref;
-        }
-      }
-    }
-    return best;
-  }
-
-  private nearestWire(x: number, y: number): string | undefined {
-    let best: string | undefined;
-    let bestDistance = 9;
-    for (const [id, view] of this.wires) {
-      for (let i = 0; i <= 40; i++) {
-        const p = this.project(view.curve.getPoint(i / 40));
-        const distance = Math.hypot(p.x - x, p.y - y);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = id;
-        }
-      }
-    }
-    return best;
-  }
-
-  private ray(x: number, y: number): THREE.Raycaster {
-    this.raycaster.setFromCamera(new THREE.Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2), this.camera);
-    return this.raycaster;
-  }
-
-  private partAt(x: number, y: number): string | undefined {
-    const hits = this.ray(x, y).intersectObjects([...this.parts.values()].map((v) => v.group), true);
-    return hits.find((h) => h.object instanceof THREE.Mesh)?.object.userData.part as string | undefined;
-  }
-
-  private onPlane(x: number, y: number, height = 0): THREE.Vector3 | undefined {
-    return this.ray(x, y).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3()) ?? undefined;
+  /** What a click at x, y on the canvas would select. */
+  pickAt(x: number, y: number, radius = 15): Selection | undefined {
+    return this.ws ? pick(this.pickScene, x, y, radius) : undefined;
   }
 
   // --- input -------------------------------------------------------------------------------------------------
@@ -380,22 +342,24 @@ export class Stage {
       const { x, y } = at(e);
       const radius = e.pointerType === 'touch' ? 24 : 15;
       this.drag = { kind: 'orbit', startX: x, startY: y, moved: false };
+      // A modifier always means the camera (Shift pans), whatever is under the pointer.
+      const camera = e.shiftKey || e.altKey || e.metaKey || e.ctrlKey;
       if (this.mode === 'pen') {
         this.drag.kind = 'pen';
         this.drag.points = [];
-      } else {
-        const terminal = this.nearestTerminal(x, y, radius);
-        const part = this.partAt(x, y);
-        if (terminal) {
+      } else if (!camera) {
+        const target = this.pickAt(x, y, radius);
+        this.drag.target = target;
+        if (target?.type === 'terminal') {
           this.drag.kind = 'wire';
-          this.drag.from = terminal;
-          if (e.pointerType === 'touch') this.setHover(terminal, true);
-        } else if (part && this.selection?.type === 'part' && this.selection.id === part) {
+          this.drag.from = target.id;
+          if (e.pointerType === 'touch') this.setHover(target.id, true);
+        } else if (target?.type === 'part') {
+          const view = this.parts.get(target.id)!;
+          const p = onPlane(this.pickScene, x, y, view.target.y);
           this.drag.kind = 'part';
-          const p = this.onPlane(x, y, this.parts.get(part)!.target.y);
-          const v = this.parts.get(part)!.part;
-          this.drag.from = part;
-          this.drag.offset = p ? new THREE.Vector3(v.x - p.x, 0, v.z - p.z) : new THREE.Vector3();
+          this.drag.from = target.id;
+          this.drag.offset = p ? new THREE.Vector3(view.part.x - p.x, 0, view.part.z - p.z) : new THREE.Vector3();
         }
       }
       this.controls.enabled = this.drag.kind === 'orbit';
@@ -408,10 +372,11 @@ export class Stage {
       const { x, y } = at(e);
       const drag = this.drag;
       if (!drag) {
-        if (e.pointerType !== 'touch' && this.mode === 'select') this.setHover(this.nearestTerminal(x, y, 15), false);
+        if (e.pointerType !== 'touch' && this.mode === 'select') this.pointAt(x, y);
         return;
       }
       if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < 5) return;
+      if (!drag.moved && drag.kind === 'part') this.on.onSelect({ type: 'part', id: drag.from! });
       drag.moved = true;
       this.wake();
       if (drag.kind === 'orbit') this.setHover(undefined, false);
@@ -433,18 +398,13 @@ export class Stage {
         return;
       }
       if (!drag.moved) {
-        if (drag.kind === 'pen') return;
-        const wire = drag.kind === 'wire' ? undefined : this.nearestWire(x, y);
-        const part = drag.kind === 'wire' || wire ? undefined : this.partAt(x, y);
-        this.on.onSelect(
-          drag.kind === 'wire' ? { type: 'terminal', id: drag.from! } : wire ? { type: 'wire', id: wire } : part ? { type: 'part', id: part } : undefined,
-        );
+        if (drag.kind !== 'pen') this.on.onSelect(drag.target);
         return;
       }
       if (drag.kind === 'wire' && drag.over) this.on.onConnect(drag.from!, drag.over);
       if (drag.kind === 'part') {
-        const view = this.parts.get(drag.from!)!;
-        this.on.onMove(drag.from!, view.target.x, view.target.z);
+        const { part, target } = this.parts.get(drag.from!)!;
+        if (part.x !== target.x || part.z !== target.z) this.on.onMove(drag.from!, target.x, target.z);
       }
       if (drag.kind === 'pen' && drag.points!.length > 2) this.on.onSketch(drag.points!);
     };
@@ -453,22 +413,28 @@ export class Stage {
     this.canvas.addEventListener('pointerleave', () => { if (!this.drag) this.setHover(undefined, false); });
   }
 
+  /** The cursor says what a press would do here; only a pin that would be hit gets the lens. */
+  private pointAt(x: number, y: number): void {
+    const target = this.pickAt(x, y);
+    this.setHover(target?.type === 'terminal' ? target.id : undefined, false);
+    this.canvas.style.cursor = target ? { terminal: 'crosshair', part: 'move', wire: 'pointer' }[target.type] : 'grab';
+  }
+
   private setHover(terminal: string | undefined, touch: boolean): void {
     if (terminal === this.hover) return;
     this.hover = terminal;
-    this.canvas.style.cursor = this.mode === 'pen' ? 'crosshair' : terminal ? 'pointer' : 'grab';
     this.on.onHover(terminal, touch);
     this.wake(500);
   }
 
   private previewWire(x: number, y: number, radius: number): void {
     const drag = this.drag!;
-    drag.over = this.nearestTerminal(x, y, radius, drag.from);
+    drag.over = nearestTerminal(this.pickScene, x, y, radius, { except: drag.from });
     this.setHover(drag.over ?? drag.from, false);
     const a = terminalPoint(this.ws!, drag.from!);
     const start = new THREE.Vector3(a.x, a.y + 2, a.z);
     const o = drag.over && terminalPoint(this.ws!, drag.over);
-    const end = o ? new THREE.Vector3(o.x, o.y + 2, o.z) : this.onPlane(x, y, 10);
+    const end = o ? new THREE.Vector3(o.x, o.y + 2, o.z) : onPlane(this.pickScene, x, y, 10);
     if (!end) return;
     if (drag.preview) this.scene.remove(drag.preview);
     const geometry = new THREE.TubeGeometry(wireCurve(start, end), 48, 0.6, 8);
@@ -479,43 +445,14 @@ export class Stage {
   private previewMove(x: number, y: number): void {
     const drag = this.drag!;
     const view = this.parts.get(drag.from!)!;
-    const p = this.onPlane(x, y, view.target.y);
+    const p = onPlane(this.pickScene, x, y, view.target.y);
     if (!p || !this.ws) return;
-    // Legs snap to the holes under them; everything else snaps to the mat's dots.
-    const ghost: Part = { ...view.part, x: p.x + drag.offset!.x, z: p.z + drag.offset!.z, mount: undefined };
-    const snapped = this.snapToHoles(ghost) ?? { ...ghost, x: snap(ghost.x), z: snap(ghost.z) };
-    const mount = holesUnder(this.ws, snapped);
-    if (!mount && overlapping(this.ws, snapped, 0)) return;
-    view.target = new THREE.Vector3(snapped.x, mount ? 8.5 : 0, snapped.z);
-  }
-
-  private snapToHoles(part: Part): Part | undefined {
-    const def = defOf(part);
-    if (!def.mountable || !this.ws) return undefined;
-    const probe: Workspace = { ...this.ws, parts: { ...this.ws.parts, [part.id]: part } };
-    const leg = terminalPoint(probe, `${part.id}.${def.terminals[0]!.id}`);
-    for (const board of Object.values(this.ws.parts)) {
-      if (board.kind !== 'breadboard-400') continue;
-      let best: { x: number; z: number } | undefined;
-      let bestDistance = 2.2;
-      for (const t of defOf(board).terminals) {
-        const hole = terminalPoint(this.ws, `${board.id}.${t.id}`);
-        const distance = Math.hypot(hole.x - leg.x, hole.z - leg.z);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = hole;
-        }
-      }
-      if (best) {
-        const moved = { ...part, x: part.x + best.x - leg.x, z: part.z + best.z - leg.z };
-        if (holesUnder(this.ws, moved)) return moved;
-      }
-    }
-    return undefined;
+    const landing = snapPlacement(this.ws, view.part, { x: p.x + drag.offset!.x, z: p.z + drag.offset!.z });
+    if (landing.fits) view.target = new THREE.Vector3(landing.part.x, baseHeight(this.ws, landing.part), landing.part.z);
   }
 
   private previewPen(x: number, y: number): void {
-    const p = this.onPlane(x, y, 0.35);
+    const p = onPlane(this.pickScene, x, y, 0.35);
     const points = this.drag!.points!;
     if (!p || points.length >= 400) return;
     const last = points.at(-1);
