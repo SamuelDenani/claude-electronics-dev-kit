@@ -84,6 +84,14 @@ export interface Sketch {
 
 export type ViewName = 'iso' | 'top' | 'bottom' | 'focus';
 
+/** What one open tab shows its person. It lives only while the tab does: no undo, no file. */
+export interface Screen {
+  selection?: { type: 'terminal' | 'part' | 'wire'; id: string };
+  view: { name: ViewName; target?: string; movedByHand: boolean };
+  /** The id of the old version being looked at, instead of the bench. */
+  viewingVersion?: string;
+}
+
 export interface Workspace {
   version: 1;
   name: string;

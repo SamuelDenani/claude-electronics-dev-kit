@@ -27,6 +27,10 @@ claude mcp add --transport http electronics http://127.0.0.1:4747/mcp
 
 Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 
+## O que o Claude vê
+
+A ferramenta `get_selection` diz o que está selecionado e em que vista, na aba em que você mexeu por último. Sem aba aberta, não há seleção. Isso não entra no Desfazer nem no arquivo do projeto.
+
 ## Usar
 
 - **Meia tela (600 a 819 px):** a cena ocupa a largura toda. Circuito ou Detalhes e Diário abrem um por vez, pelos botões da barra de baixo, e a legenda começa fechada.

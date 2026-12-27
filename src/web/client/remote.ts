@@ -1,4 +1,4 @@
-import type { ToolResult } from '../../core/index.js';
+import type { Screen, ToolResult } from '../../core/index.js';
 import type { ServerMessage } from '../../server/protocol.js';
 import type { KitClient, Snapshot } from './client.js';
 
@@ -10,6 +10,7 @@ export class RemoteClient implements KitClient {
   private pending = new Map<number, { resolve(r: ToolResult): void; reject(e: Error): void }>();
   private nextId = 1;
   private capture?: () => string;
+  private screen?: Screen;
 
   constructor(private url: string) {
     this.connect();
@@ -18,6 +19,8 @@ export class RemoteClient implements KitClient {
   private connect(): void {
     const socket = new WebSocket(this.url);
     this.socket = socket;
+    // A restarted server has forgotten every tab.
+    socket.onopen = () => this.screen && this.report(this.screen, false);
     socket.onmessage = (message) => this.receive(JSON.parse(String(message.data)) as ServerMessage);
     socket.onclose = () => {
       for (const p of this.pending.values()) p.reject(new Error('A conexão com o servidor caiu.'));
@@ -58,6 +61,11 @@ export class RemoteClient implements KitClient {
       this.pending.set(id, { resolve, reject });
       this.socket!.send(JSON.stringify({ type: 'call', id, tool, input }));
     });
+  }
+
+  report(screen: Screen, touched: boolean): void {
+    this.screen = screen;
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: 'screen', screen, touched }));
   }
 
   setCapture(capture: () => string): void {

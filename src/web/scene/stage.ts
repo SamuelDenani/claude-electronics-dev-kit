@@ -49,7 +49,8 @@ export class Stage {
   private hologram = 1;
   private viewSeq = -1;
   /** The user moved the camera, so it stays where they left it. */
-  private steered = false;
+  /** The camera is where the person left it, not where the view put it. */
+  steered = false;
   /** Share of the full resolution. Drops by itself when the machine cannot keep up. */
   private quality = 1;
   private slow = { frames: 0, total: 0, last: 0 };

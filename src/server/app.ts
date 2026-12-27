@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
-import { Engine, TOOLS, ToolError, type Library, type Workspace } from '../core/index.js';
+import { Engine, TOOLS, ToolError, type Library, type Screen, type Workspace } from '../core/index.js';
 import { handleMcp } from './mcp.js';
 import type { ClientMessage, ServerMessage, WireState } from './protocol.js';
 
@@ -17,6 +17,13 @@ const RECONNECT_WAIT = 1800;
 const OPEN_WAIT = 8000;
 /** A browser that never showed up is not asked again for a while. */
 const OPEN_RETRY = 60_000;
+
+/** The remote address sends this too, so it is checked like any tool input. */
+const SCREEN = z.object({
+  selection: z.object({ type: z.enum(['terminal', 'part', 'wire']), id: z.string().max(100) }).optional(),
+  view: z.object({ name: z.enum(['iso', 'top', 'bottom', 'focus']), target: z.string().max(100).optional(), movedByHand: z.boolean() }),
+  viewingVersion: z.string().max(100).optional(),
+});
 
 const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 const hostOf = (value: string) => {
@@ -50,6 +57,10 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
   const clients = new Set<WebSocket>();
   const captures = new Map<number, (data: string) => void>();
   let captureId = 0;
+  const screens = new Map<WebSocket, { screen: Screen; touched: number }>();
+  let touches = 0;
+  /** The tab touched last; among untouched ones, the newest. */
+  const screen = () => [...clients].reverse().flatMap((c) => screens.get(c) ?? []).sort((a, b) => b.touched - a.touched)[0]?.screen;
 
   const send = (socket: WebSocket, message: ServerMessage) => socket.send(JSON.stringify(message));
   const state = (): WireState => ({
@@ -78,7 +89,7 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
     });
     send(latest, { type: 'capture', id });
   });
-  const refreshHost = () => { engine.host = clients.size ? { capture } : {}; };
+  const refreshHost = () => { engine.host = clients.size ? { capture, screen } : {}; };
 
   const viewer = async (ms: number) => {
     for (const end = Date.now() + ms; !clients.size && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
@@ -149,6 +160,7 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
       send(client, { type: 'state', state: state() });
       client.on('close', () => {
         clients.delete(client);
+        screens.delete(client);
         refreshHost();
       });
       client.on('message', (raw) => {
@@ -159,6 +171,11 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
           return;
         }
         if (message.type === 'captured') return captures.get(message.id)?.(message.data);
+        if (message.type === 'screen') {
+          const parsed = SCREEN.safeParse(message.screen);
+          if (parsed.success) screens.set(client, { screen: parsed.data, touched: message.touched ? ++touches : screens.get(client)?.touched ?? 0 });
+          return;
+        }
         if (message.type !== 'call') return;
         const { id, tool, input } = message;
         engine.call(tool, input, 'human').then(

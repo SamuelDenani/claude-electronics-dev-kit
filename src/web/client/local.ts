@@ -58,6 +58,9 @@ export class LocalClient implements KitClient {
     this.engine.host = { capture: async () => capture() };
   }
 
+  /** No Claude is on the other end of the demo. */
+  report() {}
+
   play(script: ScriptStep[], signal: AbortSignal): Promise<void> {
     return playScript((tool, input, actor) => this.engine.call(tool, input, actor), script, { pause: true, signal });
   }

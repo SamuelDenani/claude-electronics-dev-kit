@@ -1,4 +1,4 @@
-import type { ToolResult, KitEvent, Workspace } from '../core/index.js';
+import type { ToolResult, KitEvent, Screen, Workspace } from '../core/index.js';
 
 export interface WireState {
   ws: Workspace;
@@ -17,4 +17,6 @@ export type ServerMessage =
 
 export type ClientMessage =
   | { type: 'call'; id: number; tool: string; input: unknown }
-  | { type: 'captured'; id: number; data: string };
+  | { type: 'captured'; id: number; data: string }
+  /** `touched` says the person just did something in this tab, which makes it the one Claude reads. */
+  | { type: 'screen'; screen: Screen; touched: boolean };

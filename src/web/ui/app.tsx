@@ -178,6 +178,22 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const [ready, setReady] = useState(false);
   useEffect(() => { if (ready) stage.current!.update(ws, last); }, [ws, last, ready]);
   useEffect(() => { stage.current?.wake(); });
+
+  const tell = useRef((_touched: boolean) => {});
+  tell.current = (touched) => client.report({
+    selection,
+    view: { name: ws.view.name, target: ws.view.target, movedByHand: stage.current!.steered },
+    viewingVersion: viewing?.version.id,
+  }, touched);
+  useEffect(() => tell.current(false), [selection, ws.view.seq, viewing?.version.id]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    // Waits for the gesture to settle, so a turn of the wheel is one message.
+    const touched = () => { clearTimeout(timer); timer = setTimeout(() => tell.current(true), 150); };
+    const kinds = ['pointerdown', 'pointerup', 'keydown', 'wheel'];
+    kinds.forEach((kind) => addEventListener(kind, touched, { capture: true, passive: true }));
+    return () => { clearTimeout(timer); kinds.forEach((kind) => removeEventListener(kind, touched, { capture: true })); };
+  }, []);
   // Ids start over in each project, so what was picked in one must not carry to another.
   useEffect(() => { select(undefined); stage.current!.cancelPlacing(); }, [project?.id, viewing?.version.id, select]);
   useEffect(() => { stage.current!.mode = mode; }, [mode]);

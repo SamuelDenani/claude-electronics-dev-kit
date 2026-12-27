@@ -1,4 +1,4 @@
-import type { KitEvent, ToolResult, Workspace } from '../../core/index.js';
+import type { KitEvent, Screen, ToolResult, Workspace } from '../../core/index.js';
 
 export interface Snapshot {
   ws: Workspace;
@@ -19,4 +19,6 @@ export interface KitClient {
   call(tool: string, input?: unknown): Promise<ToolResult>;
   /** Lets the host answer capture_view with what this page is showing. */
   setCapture(capture: () => string): void;
+  /** Tells the host what this tab shows, so Claude can read it. */
+  report(screen: Screen, touched: boolean): void;
 }

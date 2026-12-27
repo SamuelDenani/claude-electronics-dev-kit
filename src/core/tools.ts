@@ -8,12 +8,14 @@ import { checkRefs, link } from './refs.js';
 import { emptyWorkspace } from './examples.js';
 import { mainsWires } from './mains.js';
 import { buildNets, terminalIndex } from './nets.js';
-import type { Actor, Library, Part, PinRole, Workspace } from './types.js';
+import type { Actor, Library, Part, PinRole, Screen, Workspace } from './types.js';
 
 /** What a tool may need from whoever hosts the engine. */
 export interface Host {
   /** PNG of the live 3D view, base64. Only available while a UI is open. */
   capture?(): Promise<string>;
+  /** The tab the person touched last. Missing when no tab is open. */
+  screen?(): Screen | undefined;
 }
 
 export interface ToolContext {
@@ -71,6 +73,15 @@ const placeOf = (ws: Workspace, ref: string) => {
   if (part.kind === 'nodemcu-v3') return terminal.label;
   return part.kind === 'breadboard-400' ? `furo ${terminal.label}` : `${terminal.label} (${part.label})`;
 };
+/** The selection in words, or nothing if it is no longer on the bench. */
+function selected(ws: Workspace, { type, id }: NonNullable<Screen['selection']>) {
+  if (type === 'wire') return ws.wires[id] && { type, id, from: ws.wires[id].from, to: ws.wires[id].to };
+  const part = ws.parts[id.split('.')[0]!];
+  if (!part) return undefined;
+  if (type === 'part') return { type, id, kind: part.kind, label: part.label };
+  return { type, id, label: findTerminal(ws, id).terminal.label, part: part.label };
+}
+
 const pinLink = (ws: Workspace, ref: string) => link(ref, placeOf(ws, ref));
 const partLink = (part: Part) => link(part.id, part.label);
 
@@ -264,6 +275,21 @@ const PROJECT_TOOLS: Tool[] = [
 ];
 
 export const TOOLS: Tool[] = [
+  tool({
+    name: 'get_selection',
+    title: 'Ver a seleção',
+    description: 'What the user has selected and which view they are on, in the tab they touched last. Call it when they say "this", "here" or "that pin".',
+    input: z.object({}),
+    readOnly: true,
+    audience: ['agent'],
+    run: ({ ws, host }) => {
+      const screen = host.screen?.();
+      if (!screen) return { summary: 'Olhou a seleção', data: { selection: null, message: 'No tab is open on the bench, so there is no selection.' } };
+      // An old version has its own ids, so they are not looked up on the bench.
+      const selection = screen.selection && (screen.viewingVersion ? screen.selection : selected(ws, screen.selection));
+      return { summary: 'Olhou a seleção', data: { selection: selection ?? null, view: screen.view, viewingVersion: screen.viewingVersion } };
+    },
+  }),
   tool({
     name: 'get_workspace',
     title: 'Ler a bancada',

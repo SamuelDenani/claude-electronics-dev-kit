@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { request } from 'node:http';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -78,6 +78,36 @@ describe('MCP', () => {
     expect(content[0]!.text).toContain('Not checked against the real board');
     const refused = await use('set_pin_status', { terminal: 'board1.A0', status: 'verified' });
     expect(refused.isError).toBe(true);
+  });
+  it('reads the selection of the tab touched last, and none without a tab', async () => {
+    const read = async () => JSON.parse((await use('get_selection')).content[0]!.text!);
+    const tab = async () => {
+      const ui = await openUi();
+      const tell = (id: string, touched: boolean) => ui.socket.send(JSON.stringify({
+        type: 'screen', touched, screen: { selection: { type: 'terminal', id }, view: { name: 'top', movedByHand: true } },
+      }));
+      return { ...ui, tell };
+    };
+    const reads = (id: string) => vi.waitFor(async () => expect((await read()).selection?.id).toBe(id));
+    expect(await read()).toMatchObject({ selection: null, message: expect.stringContaining('No tab') });
+
+    const first = await tab();
+    const second = await tab();
+    first.tell('board1.A0', true);
+    await reads('board1.A0');
+    second.tell('board1.D1', true);
+    await reads('board1.D1');
+    expect(await read()).toMatchObject({ selection: { label: 'D1' }, view: { name: 'top', movedByHand: true } });
+    // A change the person did not make, like a reconnect, does not take the turn.
+    first.tell('board1.D2', false);
+    first.socket.send(JSON.stringify({ type: 'screen', touched: true, screen: { selection: 'junk' } }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await read()).selection.id).toBe('board1.D1');
+    second.socket.close();
+    await reads('board1.D2');
+    expect(kit.engine.canUndo).toBe(false);
+    first.socket.close();
+    await vi.waitFor(async () => expect((await read()).selection).toBeNull());
   });
   it('captures the screen only while a UI is open', async () => {
     expect((await use('capture_view')).isError).toBe(true);
