@@ -29,6 +29,7 @@ Depois peça, por exemplo: "aponta onde vai o meio do potenciômetro".
 
 ## Usar
 
+- **Meia tela (600 a 819 px):** a cena ocupa a largura toda. Circuito ou Detalhes e Diário abrem um por vez, pelos botões da barra de baixo, e a legenda começa fechada.
 - **Pôr uma peça:** abra a categoria na barra da esquerda, clique na peça, leve com o mouse e clique onde ela vai. R gira, Esc cancela. Perto da protoboard, as pernas encaixam nos furos.
 - **Selecionar:** o clique pega o que está na frente. Peça e fio ganham do furo que está embaixo. Delete tira.
 - **Mover uma peça:** arraste.

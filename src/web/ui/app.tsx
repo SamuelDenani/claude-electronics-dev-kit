@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { CATALOG, POTENTIOMETER_SCRIPT, type Actor } from '../../core/index.js';
+import { CATALOG, POTENTIOMETER_SCRIPT, checkCircuit, type Actor } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
 import { LocalClient } from '../client/local.js';
 import { Stage, type Placing, type Selection, type StageMode } from '../scene/stage.js';
 import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
-import { ChevronIcon, CircuitIcon, CloseIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
+import { ChevronIcon, CircuitIcon, CloseIcon, DetailsIcon, FeedIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
 import { ProjectsMenu, dateOf, type Viewing } from './projects.js';
@@ -27,13 +27,21 @@ const GESTURES = [
 const LEGEND = 'claude-electronics-dev-kit:controls';
 const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 
+/** A half screen: one column, one panel at a time. The same numbers are in styles.css. */
+const COMPACT = matchMedia('(min-width: 600px) and (max-width: 819px)');
+const onCompact = (listener: () => void) => {
+  COMPACT.addEventListener('change', listener);
+  return () => COMPACT.removeEventListener('change', listener);
+};
+
 /** Free area of the canvas, in CSS pixels, measured from where the panels sit. */
 function insets(root: HTMLElement) {
   const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
   const { clientWidth: width, clientHeight: height } = root;
   const [top, dock] = [box('.top'), box('.dock')];
   // On a phone the tray lies along the bottom and the panels stack above it.
-  if (dock.width > dock.height) return { left: 0, right: 0, top: top.bottom + 8, bottom: height - dock.top + Math.min(height * 0.18, 150) };
+  // A phone keeps room for the feed; a half screen keeps it closed.
+  if (dock.width > dock.height) return { left: 0, right: 0, top: top.bottom + 8, bottom: height - dock.top + (COMPACT.matches ? 8 : Math.min(height * 0.18, 150)) };
   // The scene is framed above the legend, so it does not start out covering the bench.
   const legend = root.querySelector('.legend')?.getBoundingClientRect();
   return { left: dock.right + 8, right: width - box('.side').left + 8, top: top.bottom + 4, bottom: legend?.height ? height - legend.top + 4 : 24 };
@@ -85,9 +93,19 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const [playing, setPlaying] = useState<AbortController>();
   const [menu, setMenu] = useState<string>();
   const [placing, setPlacing] = useState<Placing>();
-  const [legend, setLegend] = useState(() => { try { return localStorage.getItem(LEGEND) !== 'hidden'; } catch { return true; } });
+  const compact = useSyncExternalStore(onCompact, () => COMPACT.matches);
+  /** Only a half screen uses it: there one panel shows, or none. */
+  const [panel, setPanel] = useState<'details' | 'feed'>();
+  const toggle = (next: NonNullable<typeof panel>) => setPanel(panel === next ? undefined : next);
+  useEffect(() => setPanel((open) => (selection ? 'details' : open === 'details' ? undefined : open)), [selection]);
+  const problems = useMemo(() => checkCircuit(ws).filter((f) => f.severity !== 'info').length, [ws]);
+  const [wideLegend, setWideLegend] = useState(() => { try { return localStorage.getItem(LEGEND) !== 'hidden'; } catch { return true; } });
+  /** A half screen starts with it closed and leaves the full screen's choice alone. */
+  const [compactLegend, setCompactLegend] = useState(false);
+  const legend = compact ? compactLegend : wideLegend;
   const showLegend = (show: boolean) => {
-    setLegend(show);
+    if (compact) return setCompactLegend(show);
+    setWideLegend(show);
     try { localStorage.setItem(LEGEND, show ? 'shown' : 'hidden'); } catch { /* private window */ }
   };
 
@@ -120,7 +138,12 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       onSketch: (points) => run('sketch', { shape: 'path', points }),
       onPlacing: setPlacing,
       onPlace: (kind, position, rotation) => run('add_part', { kind, position, rotation }),
-      onFrame: () => overlay.current?.place(s, size.current),
+      onFrame: () => {
+        // On a half screen the open panel lies over the scene, so balloons stay above it.
+        const sheet = COMPACT.matches && root.current!.querySelector<HTMLElement>('.side');
+        const bottom = sheet && sheet.offsetHeight ? size.current.height - sheet.getBoundingClientRect().top + 8 : size.current.bottom;
+        overlay.current?.place(s, { ...size.current, bottom });
+      },
     });
     stage.current = s;
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
@@ -134,6 +157,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       size.current = { width, height, ...free };
       el.style.setProperty('--free-left', `${free.left}px`);
       el.style.setProperty('--free-right', `${free.right}px`);
+      el.style.setProperty('--free-top', `${free.top}px`);
+      el.style.setProperty('--free-bottom', `${free.bottom}px`);
       s.resize(width, height, free);
     };
     refit.current = fit;
@@ -174,7 +199,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         if (placing) stage.current!.cancelPlacing();
         else if (menu) setMenu(undefined);
         else if (projectsOpen) setProjectsOpen(false);
-        else { select(undefined); setMode('select'); }
+        else { select(undefined); setPanel(undefined); setMode('select'); }
       }
     };
     addEventListener('keydown', key);
@@ -265,7 +290,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
           close={() => setProjectsOpen(false)} look={setViewing} />
       )}
 
-      <div className="side">
+      <div className={`side ${panel ? `shows-${panel}` : ''}`}>
         <Inspector ws={ws} selection={selection} select={select} run={run} />
         <Feed ws={ws} filter={selection?.type === 'terminal' ? selection.id : undefined} clear={() => select(undefined)}
           highlight={highlight} focus={(target) => run('set_view', { view: 'focus', target })} />
@@ -276,7 +301,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
           {MENU.map((group) => (
             <div key={group.id} className="group">
               <button className="cat" aria-expanded={menu === group.id} aria-haspopup="true" title={group.name} aria-label={group.name}
-                onClick={() => { stage.current!.cancelPlacing(); setMenu(menu === group.id ? undefined : group.id); }}>
+                onClick={() => { stage.current!.cancelPlacing(); setPanel(undefined); setMenu(menu === group.id ? undefined : group.id); }}>
                 {group.icon}
                 <span>{group.name}</span>
               </button>
@@ -297,6 +322,12 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
               )}
             </div>
           ))}
+        </div>
+        <div className="panels">
+          <button aria-pressed={panel === 'details'} onClick={() => toggle('details')}>
+            <DetailsIcon /><span>{selection ? 'Detalhes' : `Circuito${problems ? ` (${problems})` : ''}`}</span>
+          </button>
+          <button aria-pressed={panel === 'feed'} onClick={() => toggle('feed')}><FeedIcon /><span>Diário</span></button>
         </div>
         <div className="actions">
           <button className="pen" aria-pressed={mode === 'pen'} onClick={() => { stage.current!.cancelPlacing(); setMode(mode === 'pen' ? 'select' : 'pen'); }} title="Desenhar"><PenIcon /><span>Desenhar</span></button>

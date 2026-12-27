@@ -44,6 +44,8 @@ button.solid:hover { background: #fff; }
 button.icon { width: 36px; padding: 0; display: grid; place-items: center; background: none; }
 button.icon:hover { background: var(--fill); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Only a half screen has buttons that open the panels. */
+.panels { display: none; }
 
 /* Panels hold only words. The glass itself is drawn by the scene, under each [data-glass]. */
 [data-glass] { position: absolute; }
@@ -160,12 +162,12 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 button[aria-expanded="true"] { background: var(--fill-strong); }
 
 /* A short window keeps the icons, then puts them in two files. The names stay for screen readers and tooltips. */
-@media (min-width: 640px) and (max-height: 659px) {
+@media (min-width: 820px) and (max-height: 659px) {
   .dock .cat span, .dock .actions span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dock .cat, .dock .actions button { width: 44px; min-height: 40px; height: 40px; padding: 0; border-radius: 20px; }
   .dock .solid { padding-block: 0; }
 }
-@media (min-width: 640px) and (max-height: 559px) {
+@media (min-width: 820px) and (max-height: 559px) {
   .tray, .actions { grid-template-columns: auto auto; }
 }
 
@@ -213,7 +215,7 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
 .waiting { height: 100dvh; display: grid; place-content: center; text-align: center; padding: 24px; }
 
 /* Desktop chrome is drawn a size down. Phones keep full size, for the touch targets. */
-@media (min-width: 640px) {
+@media (min-width: 600px) {
   .bench > [data-glass], .top > [data-glass], .side > [data-glass], .toasts > [data-glass] { zoom: 0.86; }
   /* Callouts and the tag are placed by script, so their own sizes are scaled instead. */
   .callout { max-width: 215px; padding: 10px 15px 11px; border-radius: 21px; font-size: 13px; }
@@ -225,16 +227,35 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
   .tag { padding: 6px 13px; border-radius: 15px; font-size: 12px; }
 }
 
-@media (min-width: 640px) and (max-width: 1119px) {
+@media (min-width: 820px) and (max-width: 1119px) {
   .side { width: 242px; }
 }
 
 /* Too narrow for the top bar and the circuit side by side: the column starts below the bar. */
-@media (min-width: 640px) and (max-width: 939px) {
+@media (min-width: 820px) and (max-width: 939px) {
   .side { top: 76px; }
 }
 
-@media (max-width: 639px) {
+/* A half screen: the scene takes the whole width, the tools lie along the foot and one panel opens above them.
+   The --free-* numbers are screen pixels, so what is drawn a size down divides them back. */
+@media (min-width: 600px) and (max-width: 819px) {
+  .dock { top: auto; bottom: var(--gap); right: var(--gap); width: max-content; margin: 0 auto; flex-direction: row; align-items: center; gap: 4px; }
+  .tray, .actions, .panels { display: flex; gap: 2px; }
+  .actions, .panels { border: 0; border-left: 1px solid rgb(255 255 255 / 0.14); padding: 0 0 0 4px; }
+  .dock button { width: 76px; min-height: 54px; font-size: 11px; }
+  .tray .group { position: static; }
+  .flyout { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); translate: none; width: auto; max-height: 55vh; overflow-y: auto; }
+  .flyout .kinds:not(:has(> :only-child)) { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); justify-items: center; }
+  .side { top: auto; bottom: var(--free-bottom); width: auto; left: var(--gap); display: flex; flex-direction: column; }
+  .side > [data-glass] { display: none; align-self: stretch; max-height: 34vh; }
+  .side.shows-details > .inspector { display: grid; }
+  .side.shows-feed > .feed { display: flex; }
+  .has-help .side { display: none; }
+  .toasts { left: var(--gap); right: var(--gap); top: var(--free-top); bottom: auto; }
+  .bench > .projects { top: calc(var(--free-top) / 0.86); }
+}
+
+@media (max-width: 599px) {
   :root { --gap: 10px; }
   button { min-height: 44px; }
   .top { top: calc(10px + env(safe-area-inset-top)); right: var(--gap); gap: 8px; }
