@@ -19,7 +19,8 @@ const exists = (path: string) => stat(path).then(() => true, (error: NodeJS.Errn
 export async function adoptOldData(from: string, to: string): Promise<boolean> {
   if (await exists(join(to, 'projects')) || !await exists(from)) return false;
   await mkdir(to, { recursive: true });
-  const options = { recursive: true, preserveTimestamps: true };
+  // Nothing already in the new folder is replaced: a shell may be writing the server's log there right now.
+  const options = { recursive: true, preserveTimestamps: true, force: false };
   const entries = await readdir(from);
   for (const entry of entries.filter((name) => name !== 'projects')) await cp(join(from, entry), join(to, entry), options);
   if (entries.includes('projects')) {
