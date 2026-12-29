@@ -1,6 +1,8 @@
-# claude-electronics-dev-kit
+# Electrowright
 
 Uma bancada de eletrônica em 3D que você e o Claude usam ao mesmo tempo. Ela tem uma réplica da placa, uma protoboard, peças e fios. Você mexe com o mouse, o Claude mexe pelo MCP, e os dois chamam as mesmas ferramentas.
+
+O servidor é um MCP padrão por HTTP, em `/mcp`. Só foi testado com o Claude.
 
 O desenho e as decisões em aberto estão em [docs/rfc.md](docs/rfc.md).
 
@@ -13,7 +15,7 @@ npm install
 npm start
 ```
 
-Abra http://127.0.0.1:4747. Tudo fica salvo em `~/.claude-electronics-dev-kit`.
+Abra http://127.0.0.1:4747. Tudo fica salvo em `~/.electrowright`.
 
 Para desenvolver, com recarga automática, use `npm run dev` e abra o endereço que o Vite mostrar.
 
@@ -73,10 +75,12 @@ A checagem do circuito procura erros conhecidos, como curto, 5 V num pino de 3,3
 
 | Variável | Padrão | Para quê |
 | --- | --- | --- |
-| `ELECTRONICS_KIT_PORT` | `4747` | Porta do servidor |
-| `ELECTRONICS_KIT_OPEN` | ligado | `0` impede o servidor de abrir o navegador |
-| `ELECTRONICS_KIT_DATA_DIR` | `~/.claude-electronics-dev-kit` | Onde a bancada fica salva |
-| `ELECTRONICS_KIT_REMOTE_ORIGIN` | nenhum | Um endereço exato, como `https://maquina.tailnet.ts.net:4747`, que um proxy local pode encaminhar para a tela |
+| `ELECTROWRIGHT_PORT` | `4747` | Porta do servidor |
+| `ELECTROWRIGHT_OPEN` | ligado | `0` impede o servidor de abrir o navegador |
+| `ELECTROWRIGHT_DATA_DIR` | `~/.electrowright` | Onde a bancada fica salva |
+| `ELECTROWRIGHT_REMOTE_ORIGIN` | nenhum | Um endereço exato, como `https://maquina.tailnet.ts.net:4747`, que um proxy local pode encaminhar para a tela |
+
+O projeto se chamava `claude-electronics-dev-kit`. Os nomes antigos das variáveis (`ELECTRONICS_KIT_*`) continuam aceitos. Na primeira vez, `~/.claude-electronics-dev-kit` é copiada para `~/.electrowright` e fica como estava. O que a demo guardou no navegador com a chave antiga também continua sendo lido.
 
 O servidor não tem login. Ele só escuta em 127.0.0.1 e recusa pedidos vindos de outros sites.
 
@@ -84,7 +88,7 @@ Para abrir a tela em outro aparelho da sua tailnet, publique a porta com o Tails
 
 ```sh
 tailscale serve --bg --https=4747 http://127.0.0.1:4747
-ELECTRONICS_KIT_REMOTE_ORIGIN=https://maquina.tailnet.ts.net:4747 npm start
+ELECTROWRIGHT_REMOTE_ORIGIN=https://maquina.tailnet.ts.net:4747 npm start
 ```
 
 ## Código

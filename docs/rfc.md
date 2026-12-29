@@ -1,4 +1,4 @@
-# RFC: bancada 3D compartilhada com o Claude
+# RFC: Electrowright, bancada 3D compartilhada com o Claude
 
 Estado: primeira versão funcionando. As decisões em aberto estão no fim.
 
