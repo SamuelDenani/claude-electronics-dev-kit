@@ -1,11 +1,10 @@
 import { Engine, POTENTIOMETER_SCRIPT, emptyWorkspace, playScript, type Actor, type ScriptStep, type Workspace } from '../../core/index.js';
 import type { KitClient, Snapshot } from './client.js';
-
-const STORE = 'claude-electronics-dev-kit:workspace';
+import { store, stored } from './storage.js';
 
 const load = (): Workspace | undefined => {
   try {
-    const raw = localStorage.getItem(STORE);
+    const raw = stored('workspace');
     const ws = raw ? (JSON.parse(raw) as Workspace) : undefined;
     return ws?.version === 1 ? ws : undefined;
   } catch {
@@ -40,7 +39,7 @@ export class LocalClient implements KitClient {
       canUndo: engine.canUndo, canRedo: engine.canRedo, mode: 'demo', link: 'open',
     };
     try {
-      localStorage.setItem(STORE, JSON.stringify(engine.workspace));
+      store('workspace', JSON.stringify(engine.workspace));
     } catch { /* private window: the bench just is not remembered */ }
     this.listeners.forEach((l) => l());
   }

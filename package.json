@@ -1,5 +1,5 @@
 {
-  "name": "claude-electronics-dev-kit",
+  "name": "electrowright",
   "version": "0.1.0",
   "description": "A live 3D bench where a person and Claude point at pins and build circuits together.",
   "scripts": {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CATALOG, POTENTIOMETER_SCRIPT, checkCircuit, type Actor } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
+import { store, stored } from '../client/storage.js';
 import { LocalClient } from '../client/local.js';
 import { Stage, type Placing, type Selection, type StageMode } from '../scene/stage.js';
 import { Feed } from './feed.js';
@@ -24,7 +25,6 @@ const GESTURES = [
   ['Puxar fio', 'Arraste de um pino até outro'],
   ['Apagar', 'Clique e tecle Delete'],
 ];
-const LEGEND = 'claude-electronics-dev-kit:controls';
 const VIEWS = [['iso', '3D'], ['top', 'Cima'], ['bottom', 'Baixo']] as const;
 
 /** A half screen: one column, one panel at a time. The same numbers are in styles.css. */
@@ -99,14 +99,14 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const toggle = (next: NonNullable<typeof panel>) => setPanel(panel === next ? undefined : next);
   useEffect(() => setPanel((open) => (selection ? 'details' : open === 'details' ? undefined : open)), [selection]);
   const problems = useMemo(() => checkCircuit(ws).filter((f) => f.severity !== 'info').length, [ws]);
-  const [wideLegend, setWideLegend] = useState(() => { try { return localStorage.getItem(LEGEND) !== 'hidden'; } catch { return true; } });
+  const [wideLegend, setWideLegend] = useState(() => { try { return stored('controls') !== 'hidden'; } catch { return true; } });
   /** A half screen starts with it closed and leaves the full screen's choice alone. */
   const [compactLegend, setCompactLegend] = useState(false);
   const legend = compact ? compactLegend : wideLegend;
   const showLegend = (show: boolean) => {
     if (compact) return setCompactLegend(show);
     setWideLegend(show);
-    try { localStorage.setItem(LEGEND, show ? 'shown' : 'hidden'); } catch { /* private window */ }
+    try { store('controls', show ? 'shown' : 'hidden'); } catch { /* private window */ }
   };
 
   const run = useCallback((tool: string, input?: unknown) => {
@@ -283,7 +283,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
                 <span>{project.name}</span>
                 <ChevronIcon />
               </button>
-            ) : 'Bancada'}
+            ) : 'Electrowright'}
           </h1>
           <p className={`link is-${snapshot.link}`}>{snapshot.mode === 'demo' ? 'Demo, sem servidor' : snapshot.link === 'open' ? 'Servidor ligado' : 'Reconectando'}</p>
         </header>

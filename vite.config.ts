@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-const PORT = Number(process.env.ELECTRONICS_KIT_PORT ?? 4747);
+const PORT = Number(process.env.ELECTROWRIGHT_PORT ?? process.env.ELECTRONICS_KIT_PORT ?? 4747);
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'demo' ? [viteSingleFile()] : [])],
