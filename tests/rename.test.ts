@@ -76,6 +76,7 @@ describe('data folder from before the rename', () => {
   it('is copied into a new folder that only holds a log, or a copy cut short', async () => {
     const { from, to } = await folders();
     await oldBench(from);
+    await writeFile(join(from, 'server.log'), 'old log');
     await mkdir(join(to, 'projects.tmp', 'half'), { recursive: true });
     await writeFile(join(to, 'server.log'), 'log');
 
