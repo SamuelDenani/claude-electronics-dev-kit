@@ -20,8 +20,3 @@ jobs:
       - run: pip install ziglang==0.17.1
       - run: npm ci
       - run: npm run check
-      # Temporary, taken out before the merge: this branch has no Zig at hand to refresh the prebuilt files.
-      - if: always()
-        run: npm run firmware:prebuilt
-      - if: always()
-        run: for f in lib/electrowright/prebuilt/*.wasm; do echo "BEGIN $f"; base64 -w0 "$f"; echo; done
