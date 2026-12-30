@@ -1,0 +1,11 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 842,
+    "pin": "D1",
+    "dir": "out",
+    "value": 0
+  },
+  "error": "t: missing"
+}

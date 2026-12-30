@@ -1,0 +1,20 @@
+{
+  "note": "Unknown fields are ignored.",
+  "topic": "ew/plant-pot/hello",
+  "payload": {
+    "proto": 1,
+    "kind": "plant-pot",
+    "board": "esp8266-nodemcu",
+    "firmware": "0.2.0",
+    "boot": 3,
+    "pins": [
+      {
+        "pin": "A0",
+        "dir": "in",
+        "signal": "analog",
+        "unit": "percent"
+      }
+    ],
+    "uptime_hint": "field this reader does not know"
+  }
+}

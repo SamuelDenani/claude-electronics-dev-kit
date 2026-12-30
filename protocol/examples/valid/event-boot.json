@@ -1,0 +1,9 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 18,
+    "seq": 0,
+    "t": 850,
+    "type": "boot"
+  }
+}

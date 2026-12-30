@@ -1,0 +1,8 @@
+{
+  "topic": "ew/desk-lamp/ota/offer",
+  "payload": {
+    "manifest": "eyJwcm90byI6MSwia2luZCI6ImRlc2stbGFtcCIsImJvYXJkIjoiZXNwMzItYzMiLCJ2ZXJzaW9uIjoiMS40LjAiLCJzaXplIjo0MTI2NzIsImJpbl9zaGEyNTYiOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwid2FzbV9zaGEyNTYiOiJmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwIn0=",
+    "signature": "dG9vIHNob3J0"
+  },
+  "error": "signature: expected 256 bytes"
+}

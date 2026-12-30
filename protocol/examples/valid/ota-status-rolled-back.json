@@ -1,0 +1,8 @@
+{
+  "topic": "ew/desk-lamp/ota/status",
+  "payload": {
+    "state": "rolled_back",
+    "version": "1.4.0",
+    "reason": "broker_unreachable"
+  }
+}

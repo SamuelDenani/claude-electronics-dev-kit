@@ -1,0 +1,6 @@
+{
+  "topic": "ew/desk-lamp/watch",
+  "payload": {
+    "lease_s": 30
+  }
+}

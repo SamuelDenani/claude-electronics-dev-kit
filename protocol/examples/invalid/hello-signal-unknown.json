@@ -1,0 +1,18 @@
+{
+  "topic": "ew/desk-lamp/hello",
+  "payload": {
+    "proto": 1,
+    "kind": "desk-lamp",
+    "board": "esp32-c3",
+    "firmware": "1.3.0",
+    "boot": 17,
+    "pins": [
+      {
+        "pin": "D1",
+        "dir": "out",
+        "signal": "pwm"
+      }
+    ]
+  },
+  "error": "pins.0.signal: expected one of: digital, analog"
+}

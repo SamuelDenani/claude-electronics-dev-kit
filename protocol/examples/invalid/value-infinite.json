@@ -1,0 +1,6 @@
+{
+  "note": "1e999 overflows to infinity.",
+  "topic": "ew/desk-lamp/event",
+  "payload_base64": "eyJib290IjoxNywic2VxIjo4NDIsInQiOjkxMjM0LCJwaW4iOiJEMSIsImRpciI6Im91dCIsInZhbHVlIjoxZTk5OX0=",
+  "error": "value: expected a finite number"
+}

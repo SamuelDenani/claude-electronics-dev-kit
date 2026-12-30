@@ -1,0 +1,7 @@
+{
+  "topic": "ew/desk-lamp/ota/next",
+  "payload": {
+    "version": "1.4.0"
+  },
+  "error": "offset: missing"
+}

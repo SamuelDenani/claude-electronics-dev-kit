@@ -1,0 +1,12 @@
+{
+  "note": "The example of the RFC, section 4.",
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 842,
+    "t": 91234,
+    "pin": "D1",
+    "dir": "out",
+    "value": 0
+  }
+}
