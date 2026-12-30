@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LiveTracker } from '../src/core/index.js';
 import { Recorder } from '../src/server/recorder.js';
-import { liveOneBoot, porchSteps } from '../tests/porch-day.js';
+import { liveOneBoot, porchSteps } from '../tests/invented-day.js';
 import { buildDevice } from './firmware.mjs';
 
 const folder = resolve(process.argv[2] ?? '');

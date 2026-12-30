@@ -1,8 +1,8 @@
 /**
- * An invented day of the porch light: a board that does not exist, on a clock that runs as fast as it can. It says what
- * a board would say on the broker, so nothing in the repository comes from a real house.
+ * Invented days: a board that does not exist, on a clock that runs as fast as it can. It says what a board would say on
+ * the broker, so nothing in the repository comes from a real house.
  */
-import { Firmware, type Effect, type Saved } from '../src/core/index.js';
+import { Firmware, LiveTracker, infoOf, type Effect, type RecordingLine, type RecordingStore, type Saved } from '../src/core/index.js';
 
 export interface Said { topic: string; payload: string; at: number }
 
@@ -18,7 +18,13 @@ export function dice(seed: number): () => number {
 }
 
 /** From one boot to the end. Its loop is uneven, as a real one is, and never in step with the replay's. */
-export function liveOneBoot(module: WebAssembly.Module, steps: Step[], end: number, options: { start: number; boots?: number; saved?: Uint8Array; seed?: number }): Said[] {
+export function liveOneBoot(module: WebAssembly.Module, steps: Step[], end: number, options: {
+  start: number; boots?: number; saved?: Uint8Array; seed?: number;
+  /** The longest a turn of its loop takes. */
+  loopMs?: number;
+  /** What the board writes to its flash. */
+  onSave?(saved: Saved): void;
+}): Said[] {
   const device = new Firmware(module);
   const random = dice(options.seed ?? 7);
   const said: Said[] = [];
@@ -26,12 +32,16 @@ export function liveOneBoot(module: WebAssembly.Module, steps: Step[], end: numb
   let now = 0;
   const hear = (effects: Effect[]) => {
     // The network takes a moment, never the same.
-    for (const e of effects) if (e.type === 'publish') said.push({ topic: e.topic, payload: e.payload, at: options.start + now + Math.floor(random() * 40) });
+    for (const e of effects) {
+      if (e.type === 'publish') said.push({ topic: e.topic, payload: e.payload, at: options.start + now + Math.floor(random() * 40) });
+      else if (e.type === 'save') options.onSave?.(e.saved);
+    }
   };
   hear(device.boot(saved, 0));
   let next = 0;
+  const longest = options.loopMs ?? 34;
   while (now < end) {
-    now = Math.min(end, now + 5 + Math.floor(random() * 30));
+    now = Math.min(end, now + 1 + Math.floor(random() * longest));
     for (; next < steps.length && steps[next]![0] <= now; next++) {
       steps[next]![1]({
         pin: (name, value) => hear(device.pin(name, value, now)),
@@ -45,6 +55,29 @@ export function liveOneBoot(module: WebAssembly.Module, steps: Step[], end: numb
   for (let i = 1; i < said.length; i++) said[i]!.at = Math.max(said[i]!.at, said[i - 1]!.at);
   return said;
 }
+
+/** What the mirror hands to the recorder. */
+export function heard(said: Said[]): RecordingLine[] {
+  const lines: RecordingLine[] = [];
+  const tracker = new LiveTracker((device, event, at) => {
+    const { kind, board, firmware: version, pins } = device;
+    if (event.seq === 0 || !lines.length) lines.push({ at, hello: { proto: 1, kind: kind!, board: board!, firmware: version!, boot: event.boot, pins: pins.map(({ pin, dir, signal }) => ({ pin, dir, signal })) } });
+    lines.push({ at, event });
+  });
+  for (const { topic, payload, at } of said) tracker.receive(topic, new TextEncoder().encode(payload), false, at);
+  return lines;
+}
+
+/** Recordings that were never on a disk. */
+export const memory = (days: Record<string, RecordingLine[]>, device = 'porch-light'): RecordingStore & { scenarios: Record<string, unknown> } => {
+  const scenarios: Record<string, unknown> = {};
+  return {
+    scenarios,
+    list: async () => Object.keys(days).sort().reverse().map((name) => infoOf(device, name, days[name]!)!),
+    load: async (_device, name) => days[name]!,
+    saveScenario: async (name, scenario) => { scenarios[name] = scenario; },
+  };
+};
 
 const MINUTE = 60_000;
 

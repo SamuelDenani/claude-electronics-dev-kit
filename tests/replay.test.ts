@@ -10,15 +10,15 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { EXAMPLES, PREBUILT, buildDevice } from '../scripts/firmware.mjs';
 import {
-  Engine, LiveTracker, Replay, TOLERANCE_MS, compare, emptyWorkspace, infoOf, runScenario, runsOf,
-  type Change, type DeviceEvent, type FirmwareStore, type RecordingLine, type RecordingStore, type ReplayState,
+  Engine, Replay, TOLERANCE_MS, compare, emptyWorkspace, infoOf, runScenario, runsOf,
+  type Change, type DeviceEvent, type FirmwareStore, type RecordingLine, type ReplayState,
 } from '../src/core/index.js';
 import { createKitServer } from '../src/server/app.js';
 import { folderStore } from '../src/server/firmware-store.js';
 import type { ServerMessage } from '../src/server/protocol.js';
 import { Recorder } from '../src/server/recorder.js';
 import { FakeBoard } from './fake-board.js';
-import { liveOneBoot, porchSteps, type Said, type Step } from './porch-day.js';
+import { heard, liveOneBoot, memory, porchSteps, type Step } from './invented-day.js';
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
@@ -30,27 +30,6 @@ let firmware: FirmwareStore;
 const modules: Record<string, WebAssembly.Module> = {};
 let day: RecordingLine[];
 
-/** What the mirror hands to the recorder. */
-function heard(said: Said[]): RecordingLine[] {
-  const lines: RecordingLine[] = [];
-  const tracker = new LiveTracker((device, event, at) => {
-    const { kind, board, firmware: version, pins } = device;
-    if (event.seq === 0 || !lines.length) lines.push({ at, hello: { proto: 1, kind: kind!, board: board!, firmware: version!, boot: event.boot, pins: pins.map(({ pin, dir, signal }) => ({ pin, dir, signal })) } });
-    lines.push({ at, event });
-  });
-  for (const { topic, payload, at } of said) tracker.receive(topic, new TextEncoder().encode(payload), false, at);
-  return lines;
-}
-
-const memory = (days: Record<string, RecordingLine[]>, device = 'porch-light'): RecordingStore & { scenarios: Record<string, unknown> } => {
-  const scenarios: Record<string, unknown> = {};
-  return {
-    scenarios,
-    list: async () => Object.keys(days).sort().reverse().map((name) => infoOf(device, name, days[name]!)!),
-    load: async (_device, name) => days[name]!,
-    saveScenario: async (name, scenario) => { scenarios[name] = scenario; },
-  };
-};
 const ws = emptyWorkspace();
 const watch = async (days: Record<string, RecordingLine[]>, name: string, device?: string) => {
   const replay = await Replay.start(memory(days, device), firmware, { board: 'board1', firmware: name, day: Object.keys(days).sort().at(-1) });
