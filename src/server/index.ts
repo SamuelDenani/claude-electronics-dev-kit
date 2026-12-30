@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { POTENTIOMETER_SCRIPT, playScript } from '../core/index.js';
 import { createKitServer } from './app.js';
 import { OLD_DATA_DIR, adoptOldData, env } from './compat.js';
+import { PREBUILT_FIRMWARE, folderStore } from './firmware-store.js';
 import { ProjectLibrary } from './library.js';
 
 const port = Number(env('PORT') ?? 4747);
@@ -28,6 +29,7 @@ function openBench(): void {
 const brokerUrl = env('MQTT_URL');
 const { http, engine } = createKitServer(saved, {
   broker: brokerUrl ? { url: brokerUrl, username: env('MQTT_USERNAME'), password: env('MQTT_PASSWORD') } : undefined,
+  firmware: folderStore([PREBUILT_FIRMWARE, env('FIRMWARE_DIR')]),
   library,
   webDir: existsSync(webDir) ? webDir : undefined,
   remoteOrigin: env('REMOTE_ORIGIN'),

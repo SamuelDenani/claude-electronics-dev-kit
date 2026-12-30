@@ -11,3 +11,5 @@ export * from './examples.js';
 export * from './device-protocol.js';
 export * from './firmware.js';
 export * from './live.js';
+export * from './circuit.js';
+export * from './sim.js';

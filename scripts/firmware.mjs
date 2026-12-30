@@ -1,5 +1,6 @@
 // Builds every device in the given folders, for WebAssembly and for this computer, with Zig.
 // node scripts/firmware.mjs [out-dir] [folder ...]
+// node scripts/firmware.mjs --prebuilt   writes the .wasm of the examples that the bench ships with
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -54,11 +55,14 @@ export async function buildDevice(folder, out, { host = true } = {}) {
 }
 
 export const EXAMPLES = join(library, 'examples');
+/** Kept in the repository, so simulating needs no compiler. A test builds them again and compares. */
+export const PREBUILT = join(library, 'prebuilt');
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [out = join(root, 'build/firmware'), ...folders] = process.argv.slice(2);
+  const prebuilt = process.argv[2] === '--prebuilt';
+  const [out = join(root, 'build/firmware'), ...folders] = prebuilt ? [PREBUILT] : process.argv.slice(2);
   for (const folder of folders.length ? folders : devicesIn(EXAMPLES)) {
-    const built = await buildDevice(folder, out);
+    const built = await buildDevice(folder, out, { host: !prebuilt });
     console.log(`${built.name}: ${built.wasm}`);
   }
 }

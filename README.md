@@ -66,6 +66,19 @@ ELECTROWRIGHT_MQTT_URL=mqtt://127.0.0.1:18830 npm start
 
 Na bancada, ligue a NodeMCU ao aparelho `desk-lamp`. Os pinos da placa inventada são D1, D2 e A0.
 
+## Modo Simulado
+
+O modo Simulado roda a lógica de um firmware com as peças da própria bancada no lugar do hardware, sem placa e sem rede. Funciona na demo também. Ele não calcula corrente nem tensão: só diz o que está alto, baixo ou solto.
+
+1. Monte o circuito. O firmware `bench`, que vem junto, espera um LED no D1, um botão do D2 ao GND, o IN1 do módulo relé no D5 (com VCC no 3V e GND no GND) e um potenciômetro com o meio no A0 e as pontas no 3V e no GND.
+2. Toque em "Simulado". O botão ganha "Apertar", o potenciômetro um controle, o LED e o relé dizem como estão e acendem na cena.
+3. "+1 s" e "+1 h" passam o tempo. O LED se apaga sozinho depois de 10 minutos.
+4. "Real" volta ao que a placa de verdade diz.
+
+O Claude faz o mesmo com `start_sim`, `set_input`, `step_sim` e `stop_sim`. O que acontece ali não entra no Diário, no Desfazer nem no arquivo do projeto.
+
+Para rodar um firmware seu, compile com `npm run firmware` e suba o servidor com `ELECTROWRIGHT_FIRMWARE_DIR=build/firmware`.
+
 ## Projetos e versões
 
 Clique no nome do projeto, no alto à esquerda. Dá para criar, salvar como, abrir, renomear, duplicar e apagar (vai para a lixeira, de onde volta). A bancada salva sozinha o projeto aberto.
@@ -98,6 +111,7 @@ A checagem do circuito procura erros conhecidos, como curto, 5 V num pino de 3,3
 | `ELECTROWRIGHT_MQTT_URL` | nenhum | Endereço do broker, como `mqtt://192.0.2.10:1883` ou `mqtts://...`. Sem ele não há espelho ao vivo |
 | `ELECTROWRIGHT_MQTT_USERNAME` | nenhum | Usuário do broker |
 | `ELECTROWRIGHT_MQTT_PASSWORD` | nenhum | Senha do broker. Passe pelo ambiente, nunca num arquivo do repositório |
+| `ELECTROWRIGHT_FIRMWARE_DIR` | nenhum | Pasta local com `.wasm` seus para o modo Simulado. Um nome igual ganha do que vem junto |
 | `ELECTROWRIGHT_REMOTE_ORIGIN` | nenhum | Um endereço exato, como `https://maquina.tailnet.ts.net:4747`, que um proxy local pode encaminhar para a tela |
 
 O projeto se chamava `claude-electronics-dev-kit`. Os nomes antigos das variáveis (`ELECTRONICS_KIT_*`) continuam aceitos. Na primeira vez, `~/.claude-electronics-dev-kit` é copiada para `~/.electrowright` e fica como estava. O que a demo guardou no navegador com a chave antiga também continua sendo lido.

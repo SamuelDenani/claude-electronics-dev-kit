@@ -280,7 +280,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       }}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, arrastar o fundo desloca, pinça aproxima." />
       <LiveLayer client={client} ws={ws} hidden={Boolean(viewing)} stage={stage} handle={liveLayer}
-        select={(id) => select({ type: 'terminal', id })} />
+        select={(id) => select({ type: 'terminal', id })} run={run} />
       <Overlay ws={ws} hover={hover} handle={overlay}
         open={(id) => select({ type: 'terminal', id })} close={(terminal) => run('clear_pointers', { terminal })} />
 
@@ -312,7 +312,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         </nav>
 
         <div className="source-row">
-          <SourceBar client={client} ws={ws} snapshot={snapshot} select={(id) => select({ type: 'part', id })} />
+          <SourceBar client={client} ws={ws} snapshot={snapshot} run={run} select={(id) => select({ type: 'part', id })} />
         </div>
       </div>
 

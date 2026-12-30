@@ -9,6 +9,7 @@ import { checkRefs, link } from './refs.js';
 import { emptyWorkspace } from './examples.js';
 import { boundBoards, boundParts, type LiveState } from './live.js';
 import { mainsWires } from './mains.js';
+import { DEFAULT_FIRMWARE, MAX_STEP_MS, SETTLE_MS, Simulation, type FirmwareStore } from './sim.js';
 import { buildNets, terminalIndex } from './nets.js';
 import type { Actor, Library, Part, PinRole, Screen, Workspace } from './types.js';
 
@@ -20,6 +21,8 @@ export interface Host {
   screen?(): Screen | undefined;
   /** What these devices say right now. Missing where there is no server to listen to them. */
   live?(devices: string[]): Promise<LiveState>;
+  /** The firmware the Simulado mode may run. Missing where the host has none. */
+  firmware?: FirmwareStore;
 }
 
 export interface ToolContext {
@@ -28,6 +31,8 @@ export interface ToolContext {
   host: Host;
   history: { undo(): string | undefined; redo(): string | undefined };
   library?: Library;
+  /** The running simulation, which lives beside the bench and not in it. */
+  sim: { current(): Simulation | undefined; set(sim: Simulation | undefined): void };
   /** Puts another project on the bench. Do it last: from here on `ws` is not the bench any more. */
   switchTo(project: string): Promise<void>;
 }
@@ -214,6 +219,70 @@ const LIVE_TOOLS: Tool[] = [
           unbound: state.devices.filter((d) => !taken.has(d.id)).map(({ id, status, reason, online, kind, board, firmware }) => ({ id, status, reason, online, kind, board, firmware })),
         },
       };
+    },
+  }),
+];
+
+const running = (sim: ToolContext['sim']): Simulation => {
+  const current = sim.current();
+  if (!current) throw new ToolError('Nothing is being simulated. Call start_sim first.', 'O modo Simulado está desligado.');
+  return current;
+};
+const seconds = (ms: number) => `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
+
+const SIM_TOOLS: Tool[] = [
+  tool({
+    name: 'start_sim',
+    title: 'Ligar o modo Simulado',
+    description: `Turn on the Simulado mode: the firmware's own logic runs with the parts wired to a board as its hardware and a clock that only moves when told. Nothing reaches any real device. It restarts the simulation when one is running. The default firmware "${DEFAULT_FIRMWARE}" expects a LED on D1, a push button from D2 to GND, a relay module's IN1 on D5 (VCC and GND powered) and a potentiometer's middle on A0 with its ends on 3V and GND.`,
+    input: z.object({
+      part: z.string().optional().describe('Board part to simulate, for example "board1". Default: the first board.'),
+      firmware: z.string().max(32).default(DEFAULT_FIRMWARE).describe('Name of the firmware. A wrong name answers with the available ones.'),
+    }),
+    run: async ({ ws, host, sim }, { part: id, firmware }) => {
+      const part = id ? ws.parts[id] : Object.values(ws.parts).find(isBoard);
+      if (!part) throw new ToolError(id ? `There is no part "${id}".` : 'There is no board on the bench.', 'Não há placa na bancada para simular.');
+      if (!isBoard(part)) throw new ToolError(`${part.id} is not a board.`, 'Só uma placa pode ser simulada.');
+      if (!host.firmware) throw new ToolError('This bench has no firmware to run.', 'Esta bancada não tem firmware para simular.');
+      const next = await Simulation.start(ws, part, host.firmware, firmware);
+      sim.set(next);
+      return { summary: `Ligou o modo Simulado com o firmware ${firmware}`, data: next.state(ws), touched: [part.id] };
+    },
+  }),
+  tool({
+    name: 'set_input',
+    title: 'Mexer numa entrada simulada',
+    description: `In the Simulado mode, act on a part as a hand would: a push button (1 held down, 0 released), a slide switch (0 or 1, its side) or a potentiometer (0 to 1 along its turn). Time then goes ${SETTLE_MS} ms by itself. To press and let go, call it twice. Returns the simulated state.`,
+    input: z.object({
+      target: z.string().describe('Part id, for example "btn1" or "pot1".'),
+      value: z.number().min(0).max(1),
+    }),
+    run: ({ ws, sim, actor }, { target, value }) => {
+      const current = running(sim);
+      current.set(ws, target, value, actor);
+      return { summary: `Mexeu em ${target} na simulação`, data: current.state(ws), touched: [target] };
+    },
+  }),
+  tool({
+    name: 'step_sim',
+    title: 'Avançar o tempo simulado',
+    description: 'In the Simulado mode, let time pass, up to one hour in a call. With ms 0 it only returns the simulated state: pins, inputs, LEDs, relays, the last changes and what the bench could not make sense of.',
+    input: z.object({ ms: z.number().int().min(0).max(MAX_STEP_MS).default(0).describe('Milliseconds of simulated time.') }),
+    run: ({ ws, sim }, { ms }) => {
+      const current = running(sim);
+      current.step(ws, ms);
+      return { summary: ms ? `Avançou ${seconds(ms)} na simulação` : 'Olhou a simulação', data: current.state(ws) };
+    },
+  }),
+  tool({
+    name: 'stop_sim',
+    title: 'Sair do modo Simulado',
+    description: 'Turn the Simulado mode off. The bench goes back to showing what the real boards say.',
+    input: z.object({}),
+    run: ({ sim }) => {
+      running(sim);
+      sim.set(undefined);
+      return { summary: 'Desligou o modo Simulado' };
     },
   }),
 ];
@@ -755,7 +824,7 @@ export const TOOLS: Tool[] = [
       return { summary: 'Limpou a bancada' };
     },
   }),
-  ...LIVE_TOOLS,
+  ...LIVE_TOOLS, ...SIM_TOOLS,
   ...PROJECT_TOOLS,
 ];
 

@@ -81,7 +81,7 @@ function buildPotentiometer(part: Part): THREE.Group {
   b.cylinder(3.5, 7, tin(), 0, 12.6, 12, 'z', 32);
   b.cylinder(5.6, 1.6, gold(), 0, 12.6, 9.6, 'z', 6);
   b.cylinder(3, 13, solid(0xd8dcde, 0.25, 1), 0, 12.6, 20, 'z', 32);
-  b.box(0.5, 5, 5, solid(0x2b2f32, 0.6, 0.6), 0, 10.1, 24.2, 0, false);
+  b.box(0.5, 5, 5, solid(0x2b2f32, 0.6, 0.6), 0, 10.1, 24.2, 0, false).name = 'slot';
   const stamp = b.decal(10, 4, label(String(part.params.value ?? ''), 10, 4, '#3a4043', 0.7), 0, 13, 1.16);
   stamp.rotation.set(0, Math.PI, 0);
   return b.finish();
@@ -109,9 +109,12 @@ function buildLed(part: Part): THREE.Group {
   legs(b, 'led', 6);
   const color = LED_COLORS[String(part.params.color)] ?? LED_COLORS.red!;
   const lens = solid(color, 0.12, 0, { transparent: true, opacity: 0.82, clearcoat: 1, emissive: color, emissiveIntensity: 0.16 });
-  b.cylinder(2.9, 1, lens, 0, 6, 0);
-  b.cylinder(2.5, 5, lens, 0, 7, 0);
-  b.add(new THREE.SphereGeometry(2.5, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), lens, 0, 12, 0);
+  const bright = solid(color, 0.12, 0, { transparent: true, opacity: 0.95, clearcoat: 1, emissive: color, emissiveIntensity: 2.2 });
+  for (const mesh of [
+    b.cylinder(2.9, 1, lens, 0, 6, 0),
+    b.cylinder(2.5, 5, lens, 0, 7, 0),
+    b.add(new THREE.SphereGeometry(2.5, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), lens, 0, 12, 0),
+  ]) Object.assign(mesh.userData, { lit: bright, channel: 0 });
   b.box(1.5, 4, 0.5, tin(), 0.7, 6.4, 0, 0, false);
   return b.finish();
 }
@@ -192,7 +195,10 @@ function buildRelay(): THREE.Group {
     for (const x of [-3, 3]) write(g, '817C', x, 7.9, 1.5, { weight: 700 });
   });
   b.decal(39, 50, text, 0, 4.63, 0, { ghost: true });
-  for (const x of [-9.8, 9.8]) b.box(1.6, 0.8, 0.9, solid(0xff5a4d, 0.3, 0, { emissive: 0xff2a1a, emissiveIntensity: 0.25 }), x, 4.6, 9);
+  [-9.8, 9.8].forEach((x, channel) => {
+    const lamp = b.box(1.6, 0.8, 0.9, solid(0xff5a4d, 0.3, 0, { emissive: 0xff2a1a, emissiveIntensity: 0.25 }), x, 4.6, 9);
+    Object.assign(lamp.userData, { lit: solid(0xff5a4d, 0.3, 0, { emissive: 0xff2a1a, emissiveIntensity: 2.5 }), channel });
+  });
   for (const x of [-3, 3]) b.box(4.4, 3, 6.4, epoxy(), x, 4.6, 12.5, 0.2);
   return b.finish();
 }
@@ -266,7 +272,7 @@ function buildButton(): THREE.Group {
   }
   b.box(6, 2.8, 6.4, blackPlastic(), 0, 1, 0, 0.3);
   b.box(5.8, 0.4, 6.2, steel(), 0, 3.8, 0, 0.15);
-  b.cylinder(1.8, 2.6, solid(0xe5484d, 0.45), 0, 4.2, 0);
+  b.cylinder(1.8, 2.6, solid(0xe5484d, 0.45), 0, 4.2, 0).name = 'cap';
   return b.finish();
 }
 
