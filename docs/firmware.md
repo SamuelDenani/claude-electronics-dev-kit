@@ -32,6 +32,10 @@ A casca chama `boot` uma vez, depois `input` e `tick`, e depois de cada chamada 
 
 A casca da placa precisa ler cada entrada uma vez logo depois do `boot`, antes de avisar que há rede.
 
+**Sem espaço para mandar:** a casca chama `next(effect, false)`. Pinos e gravação saem na hora, e as mensagens esperam na fila do núcleo.
+
+**O que é só do produto:** um aparelho com canal próprio pode exportar funções dele no `main.cpp`, com `EW_EXPORT`, depois do `EW_DEVICE`. Quem carrega o `.wasm` as chama com `call(nome)`. O exemplo é [`tests/firmware/doorbell`](../tests/firmware/doorbell/main.cpp).
+
 ## Regras do núcleo
 
 - C++17. Sem Arduino, sem memória dinâmica, sem relógio próprio e sem rede.

@@ -12,12 +12,14 @@ const fixtures = fileURLToPath(new URL('firmware/', import.meta.url));
 let lamp: Awaited<ReturnType<typeof buildDevice>>;
 let desk: typeof lamp;
 let pot: typeof lamp;
+let doorbell: typeof lamp;
 
 beforeAll(async () => {
-  [lamp, desk, pot] = await Promise.all([
+  [lamp, desk, pot, doorbell] = await Promise.all([
     buildDevice(join(EXAMPLES, 'led-button'), out),
     buildDevice(join(fixtures, 'desk-lamp'), out, { host: false }),
     buildDevice(join(fixtures, 'plant-pot'), out, { host: false }),
+    buildDevice(join(fixtures, 'doorbell'), out, { host: false }),
   ]);
 }, 300_000);
 
@@ -260,5 +262,29 @@ describe('a long outage', () => {
     device.link(true, 1);
     const effects = device.pin('D2', 1, 5);
     expect(effects[0]).toEqual({ type: 'set', pin: 'D1', value: 1 });
+  });
+});
+
+describe('a device with a channel of its own', () => {
+  it('has its own exports called by name, and no others', async () => {
+    const device = await load(doorbell);
+    device.boot(undefined, 0);
+    device.pin('D2', 1, 1);
+    expect(device.call('doorbell_rings')).toBe(1);
+    expect(() => device.call('ew_tick', 5)).toThrow('no export "ew_tick"');
+    expect(() => device.call('nothing')).toThrow('no export "nothing"');
+    expect(() => device.call('memory')).toThrow('no export "memory"');
+  });
+
+  it('acts at once and keeps its messages while the shell has no room to send', async () => {
+    const device = await load(doorbell);
+    device.boot(undefined, 0);
+    device.link(true, 1);
+    expect(device.call('doorbell_press_unsent', 5)).toBe(0);
+    expect(device.value('D1')).toBe(1);
+    // The pin already went out with the press, so only the telling is left.
+    const later = device.tick(900);
+    expect(later.every((e) => e.type === 'publish')).toBe(true);
+    expect(messages(later).map((m) => [m.body.pin, m.body.value, m.body.t])).toEqual([['D2', 1, 5], ['D1', 1, 5]]);
   });
 });
