@@ -158,6 +158,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       s.adaptive = false;
       Object.assign(window, { __stage: s, __client: client });
     }
+    // The source bar grows with a recorded day, and what hangs under it moves along. The scene stays put.
+    const below = () => {
+      const el = root.current!;
+      el.style.setProperty('--top-end', `${el.querySelector('.top')!.getBoundingClientRect().bottom + 8}px`);
+    };
     const fit = () => {
       const el = root.current!;
       const { clientWidth: width, clientHeight: height } = el;
@@ -167,12 +172,14 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       el.style.setProperty('--free-right', `${free.right}px`);
       el.style.setProperty('--free-top', `${free.top}px`);
       el.style.setProperty('--free-bottom', `${free.bottom}px`);
-      el.style.setProperty('--top-end', `${el.querySelector('.top')!.getBoundingClientRect().bottom + 8}px`);
+      below();
       s.resize(width, height, free);
     };
     refit.current = fit;
     const observer = new ResizeObserver(fit);
     observer.observe(root.current!);
+    const hanging = new ResizeObserver(below);
+    hanging.observe(root.current!.querySelector('.top')!);
     fit();
     // Claude must not take an old version for the bench, so there is nothing to capture while looking at one.
     client.setCapture(() => (looking.current ? '' : s.capture()));
@@ -181,7 +188,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       s.update(looking.current ?? client.snapshot!.ws);
       setReady(true);
     });
-    return () => { observer.disconnect(); s.dispose(); };
+    return () => { observer.disconnect(); hanging.disconnect(); s.dispose(); };
   }, [client, run]);
 
   const [ready, setReady] = useState(false);

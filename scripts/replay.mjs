@@ -43,8 +43,8 @@ async function at(name, width, height, steps, ratio = 1) {
       const bar = box(document.querySelector('.source'));
       const cut = [...document.querySelectorAll('.source, .source button, .source select, .source p, .source time, .track')].map(box)
         .some((r) => r.width && (r.left < -0.5 || r.right > innerWidth + 0.5 || r.left < bar.left - 1 || r.right > bar.right + 1));
-      const over = [...document.querySelectorAll('.brand, .views, .side > [data-glass], .dock')]
-        .filter((el) => { const r = box(el); return r.width && r.height && r.left < bar.right && r.right > bar.left && r.top < bar.bottom && r.bottom > bar.top; })
+      const over = [...document.querySelectorAll('.brand, .views, .side > [data-glass], .dock, .callout, .reading')]
+        .filter((el) => { const r = box(el); return r.width && r.height && getComputedStyle(el).visibility !== 'hidden' && r.left < bar.right && r.right > bar.left && r.top < bar.bottom && r.bottom > bar.top; })
         .map((el) => el.className);
       return [cut && 'cut', ...over].filter(Boolean).join(', ');
     });

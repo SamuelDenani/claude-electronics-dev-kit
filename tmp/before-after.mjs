@@ -27,6 +27,7 @@ for (const [name, width, height] of [['wide', 1440, 900], ['panel', 650, 900], [
   }
   const shot = async (what) => { await page.waitForTimeout(200); await page.evaluate(() => { __stage.settle(); __stage.settle(); }); await page.screenshot({ path: join(out, `${name}-${what}.jpg`), quality: 88, timeout: 30000 }); };
   await shot('real');
+  await page.evaluate(() => { __stage.settle(); }); await shot('real2');
   await page.locator('.source').getByRole('button', { name: 'Simulado', exact: true }).click();
   await page.waitForFunction(() => window.__client.sim);
   await page.evaluate(async () => { await __client.call('set_input', { target: 'btn1', value: 1 }); await __client.call('set_input', { target: 'btn1', value: 0 }); });
