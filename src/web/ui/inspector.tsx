@@ -2,7 +2,7 @@ import { buildNets, checkCircuit, defOf, findTerminal, isUnbuilt, pinStatusOf, t
 import type { KitClient } from '../client/client.js';
 import type { Selection } from '../scene/stage.js';
 import { CloseIcon } from './icons.js';
-import { DeviceSection, PinLive } from './live.js';
+import { DeviceSection, PinLive, SimSection } from './live.js';
 
 interface Props {
   client: KitClient;
@@ -139,7 +139,7 @@ function WireDetails({ ws, id, select, run }: Props & { id: string }) {
   );
 }
 
-function Circuit({ ws, select, run }: Props) {
+function Circuit({ client, ws, select, run }: Props) {
   const findings = checkCircuit(ws);
   const wires = Object.values(ws.wires);
   const problems = findings.filter((f) => f.severity !== 'info');
@@ -147,6 +147,7 @@ function Circuit({ ws, select, run }: Props) {
   return (
     <>
       <Header title="Circuito" sub={sub} />
+      <SimSection client={client} />
       {findings.length > 0 && (
         <ul className="findings">
           {findings.map((f) => (

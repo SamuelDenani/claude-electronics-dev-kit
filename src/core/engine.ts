@@ -1,3 +1,4 @@
+import type { Simulation } from './sim.js';
 import { ToolError } from './geometry.js';
 import { TOOL_BY_NAME, type Host, type Tool, type ToolResult } from './tools.js';
 import type { Actor, KitEvent, Library, Workspace } from './types.js';
@@ -11,11 +12,13 @@ const docOf = (ws: Workspace): Doc =>
 const FEED_LIMIT = 500;
 
 /** Shuffling projects around is not part of any circuit's story. */
+/** What happens in the Simulado mode is no part of the bench, so it stays out of the diary. */
+const SIMULATING = ['start_sim', 'set_input', 'step_sim', 'stop_sim'];
 const SHELVING = ['create_project', 'save_project_as', 'open_project', 'rename_project', 'duplicate_project', 'delete_project', 'restore_project'];
 
 /** Reading is not news, and neither is the person moving their own camera. */
 const isNews = (tool: Tool, actor: Actor) =>
-  SHELVING.includes(tool.name) ? false : tool.readOnly ? ['check_circuit', 'capture_view'].includes(tool.name)
+  SHELVING.includes(tool.name) || SIMULATING.includes(tool.name) ? false : tool.readOnly ? ['check_circuit', 'capture_view'].includes(tool.name)
     : !(actor === 'human' && ['set_view', 'set_hologram'].includes(tool.name));
 
 export type Listener = (event: KitEvent, ws: Workspace) => void;
@@ -27,6 +30,8 @@ export type Listener = (event: KitEvent, ws: Workspace) => void;
 export class Engine {
   /** The latest call, of any kind. */
   last?: KitEvent;
+  /** The running simulation, when the Simulado mode is on. */
+  sim?: Simulation;
   host: Host = {};
   private seq: number;
   private ws: Workspace;
@@ -96,6 +101,7 @@ export class Engine {
       result = await tool.run(
         {
           ws: draft, actor, host: this.host, library: this.library, switchTo,
+          sim: { current: () => this.sim, set: (sim) => { this.sim = sim; } },
           history: { undo: travel(this.past, this.future), redo: travel(this.future, this.past) },
         },
         parsed.data,
@@ -112,6 +118,9 @@ export class Engine {
       this.future = [];
     }
     if (!tool.readOnly && !switched) this.ws = draft;
+    // Another project, or a bench without that board, ends the simulation. A new wire changes what it reads.
+    if (switched || (this.sim && !this.ws.parts[this.sim.board])) this.sim = undefined;
+    else if (this.sim && !tool.readOnly && !SIMULATING.includes(tool.name)) this.sim.rewire(this.ws);
 
     const event: KitEvent = {
       seq: ++this.seq, at: new Date().toISOString(), actor, tool: name, summary: result.summary, touched: result.touched ?? [],

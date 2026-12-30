@@ -1,4 +1,4 @@
-import type { ToolResult, KitEvent, LiveState, Screen, Workspace } from '../core/index.js';
+import type { ToolResult, KitEvent, LiveState, Screen, SimState, Workspace } from '../core/index.js';
 
 export interface WireState {
   ws: Workspace;
@@ -13,6 +13,8 @@ export type ServerMessage =
   | { type: 'state'; state: WireState }
   /** What boards say. On its own, so a value never drags the whole bench along. */
   | { type: 'live'; live: LiveState }
+  /** The simulation, or null when the Simulado mode is off. */
+  | { type: 'sim'; sim: SimState | null }
   | { type: 'result'; id: number; ok: true; result: ToolResult }
   | { type: 'result'; id: number; ok: false; error: string }
   | { type: 'capture'; id: number };

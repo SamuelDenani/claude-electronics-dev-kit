@@ -1,4 +1,5 @@
-import { Engine, POTENTIOMETER_SCRIPT, emptyWorkspace, playScript, type Actor, type ScriptStep, type Workspace } from '../../core/index.js';
+import { Engine, POTENTIOMETER_SCRIPT, emptyWorkspace, playScript, type Actor, type ScriptStep, type SimState, type Workspace } from '../../core/index.js';
+import { bundledFirmware } from './bundled-firmware.js';
 import type { KitClient, Snapshot } from './client.js';
 import { store, stored } from './storage.js';
 
@@ -17,9 +18,12 @@ export class LocalClient implements KitClient {
   private engine: Engine;
   private listeners = new Set<() => void>();
   snapshot: Snapshot | undefined;
+  sim: SimState | undefined;
+  private liveListeners = new Set<() => void>();
 
   private constructor(ws: Workspace) {
     this.engine = new Engine(ws);
+    this.engine.host = { firmware: bundledFirmware };
     this.engine.subscribe(() => this.publish());
     this.publish();
   }
@@ -42,6 +46,11 @@ export class LocalClient implements KitClient {
       store('workspace', JSON.stringify(engine.workspace));
     } catch { /* private window: the bench just is not remembered */ }
     this.listeners.forEach((l) => l());
+    const sim = engine.sim?.state(engine.workspace);
+    if (sim || this.sim) {
+      this.sim = sim;
+      this.liveListeners.forEach((l) => l());
+    }
   }
 
   subscribe(listener: () => void): () => void {
@@ -54,13 +63,14 @@ export class LocalClient implements KitClient {
   }
 
   setCapture(capture: () => string): void {
-    this.engine.host = { capture: async () => capture() };
+    this.engine.host = { capture: async () => capture(), firmware: bundledFirmware };
   }
 
   /** No server, so no broker to listen to. */
   readonly live = undefined;
-  subscribeLive() {
-    return () => {};
+  subscribeLive(listener: () => void): () => void {
+    this.liveListeners.add(listener);
+    return () => this.liveListeners.delete(listener);
   }
 
   /** No Claude is on the other end of the demo. */

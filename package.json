@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "firmware": "node scripts/firmware.mjs",
+    "firmware:prebuilt": "node scripts/firmware.mjs --prebuilt",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test"

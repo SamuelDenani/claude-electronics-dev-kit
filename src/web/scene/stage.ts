@@ -33,7 +33,15 @@ interface PartView { part: Part; key: string; group: THREE.Group; target: THREE.
 
 const MOTION = typeof matchMedia === 'undefined' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+export interface PartShown {
+  pressed?: boolean;
+  /** A knob, from 0 to 1. */
+  turn?: number;
+  lit?: boolean[];
+}
+
 export class Stage {
+  private shown: Record<string, PartShown> = {};
   readonly camera = new THREE.PerspectiveCamera(30, 1, 10, 3000);
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -209,6 +217,7 @@ export class Stage {
       this.wires.set(wire.id, view);
     }
     this.light();
+    this.dress();
 
     for (const [id, group] of this.sketches) {
       if (JSON.stringify(ws.sketches[id]) !== group.userData.drawn) {
@@ -247,6 +256,38 @@ export class Stage {
 
   private light(): void {
     for (const [id, view] of this.wires) view.glow(this.live.glow.get(id) ?? 0);
+  }
+
+  /** How simulated parts look: a button held down, a knob turned, a light on. */
+  setSim(shown: Record<string, PartShown>): void {
+    this.shown = shown;
+    this.dress();
+    this.wake();
+  }
+
+  private dress(): void {
+    for (const [id, view] of this.parts) {
+      const state = this.shown[id];
+      view.group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o.name === 'cap') {
+          const rest = (o.userData.rest ??= o.position.y) as number;
+          o.position.y = rest - (state?.pressed ? 1 : 0);
+        } else if (o.name === 'slot') o.rotation.z = state?.turn === undefined ? 0 : (0.5 - state.turn) * 1.5 * Math.PI;
+        else if (o.userData.lit) {
+          const plain = (o.userData.plain ??= o.material) as THREE.Material;
+          o.material = state?.lit?.[o.userData.channel as number] ? (o.userData.lit as THREE.Material) : plain;
+        }
+      });
+    }
+  }
+
+  /** Where the top of a part is on screen. */
+  projectPart(id: string): ScreenPoint | undefined {
+    const view = this.parts.get(id);
+    if (!view) return undefined;
+    const { x, y, z } = view.group.position;
+    return this.project({ x, y: y + defOf(view.part).size.h, z });
   }
 
   private shine(id: string, by: Actor, at: { x: number; y: number; z: number }): void {
@@ -725,15 +766,22 @@ export class Stage {
     g.font = `600 15px ${FONT}`;
     g.textBaseline = 'middle';
     g.font = `600 12px ${FONT}`;
-    for (const reading of this.live.readings) {
+    // Pins sit 2.54 mm apart, closer than a label is tall, so a label moves down until it is clear of the others.
+    const drawn: { x: number; y: number; w: number }[] = [];
+    const spots = this.live.readings.flatMap((reading) => {
       const p = this.projectTerminal(reading.terminal);
-      if (!p) continue;
+      return p ? [{ reading, p }] : [];
+    });
+    for (const { reading, p } of spots.sort((a, b) => a.p.y - b.p.y)) {
       const w = g.measureText(reading.text).width + 14;
       const x = Math.min(Math.max(p.x + 10, 4), this.width - w - 4);
+      let y = p.y - 10;
+      for (const o of drawn) if (x < o.x + o.w && o.x < x + w && y < o.y + 22 && o.y < y + 22) y = o.y + 22;
+      drawn.push({ x, y, w });
       g.fillStyle = 'rgba(4, 14, 17, 0.88)';
-      g.fillRect(x, p.y - 10, w, 20);
+      g.fillRect(x, y, w, 20);
       g.fillStyle = '#eaf6f5';
-      g.fillText(reading.text, x + 7, p.y + 1);
+      g.fillText(reading.text, x + 7, y + 11);
     }
     g.font = `600 15px ${FONT}`;
     for (const pointer of this.ws?.pointers ?? []) {

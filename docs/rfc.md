@@ -37,6 +37,7 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 | Anotar | `add_note` |
 | Conferir | `set_pin_status` |
 | Ao vivo | `bind_device`, `get_live` |
+| Simulado | `start_sim`, `set_input`, `step_sim`, `stop_sim` |
 | Voltar | `undo`, `redo`, `clear_workspace` |
 
 `capture_view` devolve uma foto da cena com a câmera em que você está, então o Claude vê o que você vê.
@@ -64,6 +65,15 @@ O servidor assina um broker MQTT e mostra em cima de cada pino o que a placa diz
 - **O valor não é parte da bancada.** O vínculo é salvo no projeto e se desfaz. Os valores ficam na memória do servidor, viajam numa mensagem própria do WebSocket e não entram no Desfazer, no arquivo do projeto nem no Diário. Reiniciar o servidor esquece tudo que foi ouvido.
 - **Não inventa.** Saída aparece como "comandado", porque não é medida. Sem notícia por 30 s, o valor esmaece com a hora da última leitura. Evento perdido aparece como buraco, e o valor anterior a ele fica marcado com "?". Aparelho com versão de protocolo recusada não tem nada aceito.
 - **Uma fonte por vez.** A barra Real, Simulado e Replay diz de onde vêm os valores.
+
+## Modo Simulado
+
+O `.wasm` do firmware roda no mesmo motor da bancada, e as peças ligadas à placa são o hardware: botão, chave e potenciômetro entram, LED e relé saem. O relógio é virtual e só anda quando alguém manda, então uma hora roda em menos de um segundo e o mesmo roteiro dá sempre o mesmo resultado.
+
+- **Só níveis.** Cada ponto está alto, baixo ou solto, seguindo fios, trilhas, contatos e resistores. Não há conta de corrente nem de tensão. Uma entrada solta lê alto, como com o pull-up da placa, a não ser que o botão dela leve ao 3V. O módulo relé fecha com entrada baixa.
+- **Sem rede.** A placa simulada nunca é ligada à rede, então não publica nada, e um relé simulado não alcança o de verdade. O `.wasm` não importa nada.
+- **De onde vem o firmware.** Só pelo nome, do que vem junto em `lib/electrowright/prebuilt` ou de uma pasta local (`ELECTROWRIGHT_FIRMWARE_DIR`). Manifesto assinado, para firmware de fora, fica para quando houver instalação em placa.
+- **Fora da bancada.** A simulação não entra no Diário, no Desfazer nem no arquivo, e acaba ao trocar de projeto ou tirar a placa. Quem mexeu aparece no registro dela, no painel.
 
 ## Feed e notas
 

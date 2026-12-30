@@ -7,6 +7,8 @@
 | [`src`](../lib/electrowright/src) | O núcleo: `Device`, `Event`, `Effect` e as mensagens do [protocolo](protocol.md) |
 | [`shells`](../lib/electrowright/shells) | As cascas: `wasm.h` (bancada e servidor) e `host.h` (computador, guiada por um roteiro em texto) |
 | [`examples/led-button`](../lib/electrowright/examples/led-button) | Um botão que liga e desliga um LED, e lembra do LED depois de faltar energia |
+| [`examples/bench`](../lib/electrowright/examples/bench) | O firmware do modo Simulado: botão, LED, relé e potenciômetro |
+| [`prebuilt`](../lib/electrowright/prebuilt) | Os exemplos já compilados, para a bancada simular sem precisar do Zig |
 
 A casca da placa ainda não existe: ela é da fase 8.
 
@@ -54,6 +56,8 @@ O formato é o do [protocolo](protocol.md). O que o protocolo não dizia:
 pip install ziglang==0.17.1   # ou brew install zig
 npm run firmware              # gera build/firmware/<nome>.wasm e o programa de cada exemplo
 ```
+
+Mudou o núcleo ou um exemplo? `npm run firmware:prebuilt` refaz os `.wasm` de `lib/electrowright/prebuilt`. Um teste compila de novo e compara byte a byte, então o CI recusa um arquivo velho.
 
 O `.wasm` não importa nada: não tem como abrir arquivo nem rede. [`src/core/firmware.ts`](../src/core/firmware.ts) carrega e recusa um módulo que peça qualquer coisa de fora.
 

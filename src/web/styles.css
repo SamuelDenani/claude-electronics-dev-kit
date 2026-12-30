@@ -65,7 +65,13 @@ button.icon:hover { background: var(--fill); }
 
 /* Where the values on the bench come from, on a row of its own under the bar. */
 .source-row { flex: 1 0 100%; display: flex; pointer-events: none; }
-.source { position: relative; pointer-events: auto; max-width: 100%; height: 48px; padding: 0 16px 0 4px; border-radius: 24px; display: flex; align-items: center; gap: 10px; }
+.source { position: relative; pointer-events: auto; max-width: 100%; min-height: 48px; padding: 3px 16px 3px 4px; border-radius: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.source.is-sim { padding-right: 6px; }
+.source .news b { color: #ffd9a8; font-weight: 600; }
+.source .time { display: flex; gap: 2px; }
+.source .time button { min-height: 36px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.source select { min-height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: var(--fill); color: var(--ink); font: inherit; font-size: 13px; }
+.source select option { color: #0c2325; }
 .source .news { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--soft); }
 .source button.news { min-height: 36px; margin: 0 -8px; padding: 0 8px; background: none; }
 .source button.news:hover { background: var(--fill); }
@@ -79,7 +85,15 @@ button.icon:hover { background: var(--fill); }
 .reading span { color: var(--soft); }
 .reading.is-stale { opacity: 0.55; }
 .readings .leaders path { stroke: #cfe0df; stroke-width: 1; opacity: 0.6; }
-@media (pointer: coarse) { .readings .reading { min-height: 32px; align-items: center; } }
+.device .by-agent { color: var(--agent); }
+/* Simulated values have a dashed edge, so they are never taken for the board's own. */
+.readings.is-sim .reading { border: 1px dashed rgb(143 233 247 / 0.55); }
+.readings .reading.is-on strong { color: #ffe9a8; }
+.readings .control { align-items: center; }
+.control button { min-height: 28px; padding: 0 10px; margin-right: -5px; border-radius: 14px; font-size: 12px; touch-action: none; }
+.control input { width: 84px; height: 22px; margin: 0; accent-color: var(--agent); touch-action: none; }
+.control span { min-width: 34px; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .readings .reading { min-height: 32px; align-items: center; } .control button { min-height: 40px; } .control input { height: 40px; } }
 
 .device p { font-size: 15px; }
 .device .small { font-size: 13px; color: var(--soft); }
@@ -300,7 +314,7 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
   .dock .actions button { flex: 1; width: auto; min-height: 44px; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 14px; }
   /* Fingers on the glass need no legend for trackpad and mouse. */
   .legend, .controls-toggle { display: none; }
-  .source { height: 46px; gap: 8px; padding-right: 12px; }
+  .source { min-height: 46px; gap: 4px 8px; padding-right: 12px; }
   .source .segments { flex: none; }
   .source .segments button { padding: 0 10px; }
   .source .news { font-size: 12px; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: left; }
