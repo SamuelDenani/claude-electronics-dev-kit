@@ -80,7 +80,7 @@ Por ser retido, o `hello` de um aparelho desligado continua no broker. Ele não 
 
 ## `ew/<id>/event`
 
-Sempre que uma entrada ou saída muda, e uma amostra por minuto de cada sensor.
+Sempre que uma entrada ou saída muda, e uma amostra por minuto de cada sensor. Antes de contar que uma saída mudou, a placa conta a leitura analógica daquele momento, se ela ainda não tinha ido.
 
 **Direção:** placa para servidor. **QoS:** 1. **Retido:** não.
 

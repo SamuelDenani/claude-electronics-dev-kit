@@ -96,7 +96,9 @@ O servidor guarda os `event` de cada aparelho, e o Replay os dá de novo a um fi
 
 Se o dia começa com a placa já ligada, o servidor busca o boot nos dias anteriores e roda desde lá. Só o dia pedido é julgado.
 
-**O que a gravação não conta.** Um sensor analógico manda uma amostra por minuto e as mudanças grandes, no máximo uma por segundo. Uma regra que decide por um valor entre duas amostras pode sair depois no replay, e isso aparece como diferença mesmo com a versão igual. Com a mesma versão, a tela diz que a causa é a simulação ou algo que a gravação não conta.
+**O que a gravação não conta.** Um sensor analógico manda uma amostra por minuto, as mudanças grandes e a leitura do momento em que uma saída muda. Uma regra que usa a média ou o tempo entre leituras que não foram contadas ainda pode sair diferente no replay, mesmo com a versão igual. Com a mesma versão, a tela diz que a causa é a simulação ou algo que a gravação não conta.
+
+Cada espera do firmware termina na volta seguinte do loop, então uma placa com loop lento atrasa um pouco em cada uma. Com voltas de até 20 ms, duas esperas seguidas ainda cabem nos 50 ms. Com mais que isso, pode aparecer uma diferença que não é erro.
 
 Também pode aparecer uma diferença quando duas coisas quase empatam, como um botão apertado no instante em que uma espera termina: a placa e o replay podem decidir cada um para um lado.
 

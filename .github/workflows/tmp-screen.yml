@@ -33,9 +33,6 @@ jobs:
         run: pip install ziglang==0.17.1 && npx tsx scripts/invented-day.ts /tmp/porch && node scripts/replay.mjs /tmp/porch shots
       - if: matrix.what != 'replay'
         run: cp /tmp/before-after.mjs scripts/tmp-before-after.mjs && node scripts/tmp-before-after.mjs shots
+      # In the log, where whoever reviews this can read them.
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.what }}
-          path: shots
-          retention-days: 1
+        run: for f in shots/*.jpg; do echo "@@ $(basename $f)"; base64 -w 8000 $f; echo "@@ end"; done

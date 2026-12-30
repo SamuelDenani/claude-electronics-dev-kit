@@ -36,7 +36,7 @@ async function at(name, width, height, steps, ratio = 1) {
   const shot = async (what) => {
     await page.waitForTimeout(150);
     await page.evaluate(() => { __stage.settle(); __stage.settle(); });
-    await page.screenshot({ path: join(out, `${name}-${what}.png`), timeout: 30_000 });
+    await page.screenshot({ path: join(out, `${name}-${what}.jpg`), quality: 88, timeout: 30_000 });
     // Nothing of the bar is cut by the window or lies under another panel.
     const clash = await page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
@@ -86,7 +86,7 @@ try {
     await until(page, () => window.__client.replay.moment === 'unproven');
     check('dragging the line goes to a moment that proves nothing, and the pins say so', (await page.locator('.reading').first().innerText()).includes('?'));
     await shot('unproven');
-    await page.getByLabel('Gravação').selectOption({ index: 1 });
+    await page.getByLabel('Gravação', { exact: true }).selectOption({ index: 1 });
     await until(page, () => window.__client.replay.day === window.__client.replay.days[1].day);
     check('the day before opens from the bar', true);
     await shot('day-before');

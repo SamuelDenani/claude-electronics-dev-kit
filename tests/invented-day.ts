@@ -39,7 +39,7 @@ export function liveOneBoot(module: WebAssembly.Module, steps: Step[], end: numb
   };
   hear(device.boot(saved, 0));
   let next = 0;
-  const longest = options.loopMs ?? 34;
+  const longest = options.loopMs ?? 20;
   while (now < end) {
     now = Math.min(end, now + 1 + Math.floor(random() * longest));
     for (; next < steps.length && steps[next]![0] <= now; next++) {
@@ -98,6 +98,8 @@ export function porchSteps(end: number, seed = 1): Step[] {
     light = value;
     steps.push([t, (b) => b.pin('A0', value)]);
   }
+  // Dusk in a few quick steps: the relay is decided by readings that come too fast to be told one by one.
+  for (let i = 0; i < 8; i++) steps.push([end * 0.52 + i * 130, (b) => b.pin('A0', 520 - i * 40)]);
   steps.push([end * 0.31, (b) => b.command('lamp', 'on')], [end * 0.31 + 2 * MINUTE, (b) => b.command('lamp', 'off')]);
   for (const t of [end * 0.4, end * 0.75]) steps.push([t, (b) => b.link(false)], [t + 6 * MINUTE, (b) => b.link(true)]);
   return steps.sort((a, b) => a[0] - b[0]);
