@@ -98,6 +98,10 @@ Se o dia começa com a placa já ligada, o servidor busca o boot nos dias anteri
 
 **O que a gravação não conta.** Um sensor analógico manda uma amostra por minuto e as mudanças grandes, no máximo uma por segundo. Uma regra que decide por um valor entre duas amostras pode sair depois no replay, e isso aparece como diferença mesmo com a versão igual. Com a mesma versão, a tela diz que a causa é a simulação ou algo que a gravação não conta.
 
+Também pode aparecer uma diferença quando duas coisas quase empatam, como um botão apertado no instante em que uma espera termina: a placa e o replay podem decidir cada um para um lado.
+
+**O ventilador.** `tests/fan-day.test.ts` repete um dia inventado de 24 h no `.wasm` do `googly-fan`, preso a um commit. Dá as mesmas saídas, e com a espera entre os relés trocada de 500 para 800 ms cada mudança de velocidade é apontada. O firmware dele guarda a velocidade na flash, então o primeiro boot gravado de uma placa que já rodava pode cair em `memory`.
+
 **O mundo não responde.** Se o firmware novo ligasse o ventilador antes, a temperatura gravada não mudaria. A tela diz isso o tempo todo.
 
 **Cenário.** `save_scenario` guarda um trecho provado em `scenarios/`, sem aparelho e sem data, com o que a placa comandou como resultado esperado. `runScenario`, em `src/core/replay.ts`, roda um deles num `.wasm` e devolve as diferenças. Ele ainda é dado de casa: no repositório só entra cenário inventado, como os de `lib/electrowright/examples/bench/scenarios`.

@@ -1,7 +1,7 @@
 /**
  * A day of the fan, with the fan's own rules. firmware/googly-fan.wasm is server/sim/fan.wasm of
- * github.com/SamuelDenani/googly-fan at commit cceb3c96141a6edd0d25eea2dfa7d229ac94cff8, whose CI builds it from the code the board runs. The day is
- * invented: who presses what and when comes from dice.
+ * github.com/SamuelDenani/googly-fan at commit cceb3c96141a6edd0d25eea2dfa7d229ac94cff8, whose CI builds it from the
+ * code the board runs. The day is invented: who presses what and when comes from dice.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
