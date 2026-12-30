@@ -22,6 +22,8 @@ constexpr uint32_t kSampleEveryMs = 60000;
 /** An analog input with a `step` reports a change at most this often. */
 constexpr uint32_t kReportEveryMs = 1000;
 constexpr uint32_t kLiveEveryMs = 100;
+/** While watched, every pin is told this often, so a quiet board does not look gone. */
+constexpr uint32_t kBeatEveryMs = 10000;
 /** Keeps a `live` message under the 1024 bytes of the protocol. */
 constexpr uint8_t kLiveSamples = 16;
 /** The largest message of the protocol, `hello`. */
@@ -156,6 +158,9 @@ class Device {
   void command(const char* name, const char* text);
   void link(bool up);
   void message(const Event& event);
+  void beat();
+  /** Whether this pin goes in the next `live`. */
+  bool telling(uint8_t pin) const;
   bool liveDue() const;
   void writeTopic(const char* suffix);
   void writeHello();
@@ -191,6 +196,9 @@ class Device {
   bool watching_;
   uint32_t watchUntil_;
   uint32_t liveAt_;
+  /** One bit per pin still to be told by the running beat. */
+  uint32_t beat_;
+  uint32_t beatAt_;
 
   char topic_[64];
   char payload_[kPayload];

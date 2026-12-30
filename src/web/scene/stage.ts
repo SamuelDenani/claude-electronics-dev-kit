@@ -43,6 +43,8 @@ export class Stage {
   private scan = buildScanPlane();
   private parts = new Map<string, PartView>();
   private wires = new Map<string, WireView>();
+  /** What the real boards say: how bright each wire is, and the words beside each pin. */
+  private live: { glow: Map<string, number>; readings: { terminal: string; text: string }[] } = { glow: new Map(), readings: [] };
   private sketches = new Map<string, THREE.Group>();
   private pointers = new Map<string, PointerView>();
   private ws?: Workspace;
@@ -206,6 +208,7 @@ export class Stage {
       this.scene.add(view.group);
       this.wires.set(wire.id, view);
     }
+    this.light();
 
     for (const [id, group] of this.sketches) {
       if (JSON.stringify(ws.sketches[id]) !== group.userData.drawn) {
@@ -234,6 +237,16 @@ export class Stage {
     this.crowd = crowd;
     if (this.selection && !this.exists(this.selection)) this.on.onSelect(undefined);
     this.wake(2600);
+  }
+
+  setLive(glow: Map<string, number>, readings: { terminal: string; text: string }[]): void {
+    this.live = { glow, readings };
+    this.light();
+    this.wake();
+  }
+
+  private light(): void {
+    for (const [id, view] of this.wires) view.glow(this.live.glow.get(id) ?? 0);
   }
 
   private shine(id: string, by: Actor, at: { x: number; y: number; z: number }): void {
@@ -711,6 +724,18 @@ export class Stage {
     this.draw();
     g.font = `600 15px ${FONT}`;
     g.textBaseline = 'middle';
+    g.font = `600 12px ${FONT}`;
+    for (const reading of this.live.readings) {
+      const p = this.projectTerminal(reading.terminal);
+      if (!p) continue;
+      const w = g.measureText(reading.text).width + 14;
+      const x = Math.min(Math.max(p.x + 10, 4), this.width - w - 4);
+      g.fillStyle = 'rgba(4, 14, 17, 0.88)';
+      g.fillRect(x, p.y - 10, w, 20);
+      g.fillStyle = '#eaf6f5';
+      g.fillText(reading.text, x + 7, p.y + 1);
+    }
+    g.font = `600 15px ${FONT}`;
     for (const pointer of this.ws?.pointers ?? []) {
       const p = this.projectTerminal(pointer.terminal);
       if (!p) continue;

@@ -2,8 +2,11 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Engine, POTENTIOMETER_SCRIPT, emptyWorkspace, playScript } from '../src/core/index.js';
+import type { KitClient } from '../src/web/client/client.js';
 import { Inspector } from '../src/web/ui/inspector.js';
 import { Callout } from '../src/web/ui/overlay.js';
+
+const client = { live: undefined, subscribeLive: () => () => {} } as unknown as KitClient;
 
 const bench = async () => {
   const engine = new Engine(emptyWorkspace());
@@ -30,7 +33,7 @@ describe('a balloon', () => {
     press(Callout({ ws, pointer, compact: false, open, close: vi.fn() }), 'open');
     expect(open).toHaveBeenCalledWith('pot1.W');
 
-    const details = renderToStaticMarkup(<Inspector ws={ws} selection={{ type: 'terminal', id: open.mock.calls[0]![0] }} select={vi.fn()} run={vi.fn()} />);
+    const details = renderToStaticMarkup(<Inspector client={client} ws={ws} selection={{ type: 'terminal', id: open.mock.calls[0]![0] }} select={vi.fn()} run={vi.fn()} />);
     expect(details).toContain('Claude apontou este pino');
     expect(details).toContain('O meio vai no A0');
     expect(details).toContain('Fechar balão');

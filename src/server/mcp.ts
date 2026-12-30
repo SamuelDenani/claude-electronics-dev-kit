@@ -7,7 +7,8 @@ const INSTRUCTIONS = `A shared 3D bench with a replica of the user's electronics
 Read get_workspace first. When the user says "this" or "here", read get_selection. The bench holds one project; the user can switch it at any time, so check which one is open before you edit after a pause. Prefer showing over telling: point_at a pin while you explain it, with a short message in the user's language.
 Pins that are not "verified" were never checked on the real board. Say so, and ask the user to read the printed label before plugging anything in.
 Leave what is worth keeping as a note with add_note (why a pin can or cannot take something, what to check), citing every pin, hole and part as [A0](board1.A0) so the user can click it.
-Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.`;
+Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.
+get_live says what a real board bound with bind_device reports. An output there was commanded, not measured, and an old reading is old: say both.`;
 
 /** The registry, spoken in MCP. There is no bench logic here on purpose. */
 function createMcpServer(engine: Engine, before: () => Promise<void>): McpServer {

@@ -3,8 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
-import { Engine, TOOLS, ToolError, type Library, type Screen, type Workspace } from '../core/index.js';
+import { Engine, TOOLS, ToolError, boundParts, type Library, type LiveState, type Screen, type Workspace } from '../core/index.js';
 import { handleMcp } from './mcp.js';
+import { Mirror, type BrokerOptions } from './mirror.js';
 import type { ClientMessage, ServerMessage, WireState } from './protocol.js';
 
 const MIME: Record<string, string> = {
@@ -17,6 +18,10 @@ const RECONNECT_WAIT = 1800;
 const OPEN_WAIT = 8000;
 /** A browser that never showed up is not asked again for a while. */
 const OPEN_RETRY = 60_000;
+/** Live values travel together, at most this often. */
+const LIVE_EVERY_MS = 100;
+/** Asking once counts as looking for this long. */
+const ASKED_MS = 30_000;
 
 /** The remote address sends this too, so it is checked like any tool input. */
 const SCREEN = z.object({
@@ -51,7 +56,7 @@ export interface KitServer {
   engine: Engine;
 }
 
-export function createKitServer(ws: Workspace, options: { library?: Library; webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string } = {}): KitServer {
+export function createKitServer(ws: Workspace, options: { library?: Library; webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string; broker?: BrokerOptions } = {}): KitServer {
   const remote = options.remoteOrigin ? new URL(options.remoteOrigin) : undefined;
   const engine = new Engine(ws, options.library);
   const clients = new Set<WebSocket>();
@@ -68,9 +73,34 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
     project: options.library && { ...options.library.current, revision: options.library.revision },
   });
 
+  const mirror = options.broker && new Mirror(options.broker);
+  const nothing = (): LiveState => ({ now: Date.now(), broker: 'none', devices: [] });
+  const asked = new Map<string, number>();
+  /** Boards on screen in an open tab, and the ones just asked about, are asked to report quickly. */
+  const look = () => {
+    const bound = boundParts(engine.workspace).map((p) => p.device!);
+    mirror?.watch(bound.filter((id) => clients.size || Date.now() - (asked.get(id) ?? 0) < ASKED_MS));
+  };
+  const live = async (devices: string[]): Promise<LiveState> => {
+    if (!mirror) return nothing();
+    for (const id of devices) asked.set(id, Date.now());
+    look();
+    return mirror.fresh(devices);
+  };
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  mirror?.subscribe(() => {
+    telling ??= setTimeout(() => {
+      telling = undefined;
+      const message: ServerMessage = { type: 'live', live: mirror.state() };
+      for (const client of clients) send(client, message);
+    }, LIVE_EVERY_MS);
+  });
+  const looking = mirror && setInterval(look, 5000);
+
   engine.subscribe((_event, next) => {
     const message: ServerMessage = { type: 'state', state: state() };
     for (const client of clients) send(client, message);
+    look();
     options.onChange?.(next);
   });
 
@@ -89,7 +119,8 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
     });
     send(latest, { type: 'capture', id });
   });
-  const refreshHost = () => { engine.host = clients.size ? { capture, screen } : {}; };
+  const refreshHost = () => { engine.host = clients.size ? { capture, screen, live } : { live }; };
+  refreshHost();
 
   const viewer = async (ms: number) => {
     for (const end = Date.now() + ms; !clients.size && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
@@ -158,10 +189,13 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
       clients.add(client);
       refreshHost();
       send(client, { type: 'state', state: state() });
+      send(client, { type: 'live', live: mirror?.state() ?? nothing() });
+      look();
       client.on('close', () => {
         clients.delete(client);
         screens.delete(client);
         refreshHost();
+        look();
       });
       client.on('message', (raw) => {
         let message: ClientMessage;
@@ -185,6 +219,11 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
       });
     });
   });
-  http.on('close', () => sockets.close());
+  http.on('close', () => {
+    sockets.close();
+    clearInterval(looking);
+    clearTimeout(telling);
+    void mirror?.close();
+  });
   return { http, engine };
 }

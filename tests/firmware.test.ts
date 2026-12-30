@@ -213,12 +213,29 @@ describe('the watch of the bench', () => {
     const device = await load(desk);
     device.boot(undefined, 0);
     device.link(true, 1);
-    device.message('ew/desk-lamp/watch', '{"lease_s":2}', false, 1000);
-    let lives = 0;
-    for (let at = 1000; at < 5000; at += 10) {
-      lives += published(device.pin('A0', at, at)).filter((e) => e.topic.endsWith('/live')).length;
-    }
+    const live = (effects: Parameters<typeof published>[0]) => published(effects).filter((e) => e.topic.endsWith('/live')).length;
+    let lives = live(device.message('ew/desk-lamp/watch', '{"lease_s":2}', false, 1000));
+    for (let at = 1000; at < 5000; at += 10) lives += live(device.pin('A0', at, at));
     expect(lives).toBe(20);
+  });
+
+  it('tells every pin when someone starts looking and then every 10 s, so a quiet board is not taken for gone', async () => {
+    const device = await load(desk);
+    device.boot(undefined, 0);
+    device.pin('D2', 1, 1);
+    device.pin('A0', 40, 1);
+    device.link(true, 2);
+    const samples = (effects: Parameters<typeof published>[0]) => messages(effects).filter((m) => m.topic === 'ew/desk-lamp/live')
+      .map((m) => (m.body as { samples: { pin: string; value: number }[] }).samples);
+    const all = [{ pin: 'D1', value: 1 }, { pin: 'D2', value: 1 }, { pin: 'A0', value: 40 }];
+    const renew = (at: number) => device.message('ew/desk-lamp/watch', '{"lease_s":30}', false, at);
+    expect(samples(renew(1000))).toEqual([all]);
+    expect(samples(device.tick(10_900))).toEqual([]);
+    expect(samples(device.tick(11_000))).toEqual([all]);
+    renew(12_000);
+    expect(samples(device.tick(21_000))).toEqual([all]);
+    // Nobody renews: the beat stops with the lease.
+    expect(samples(device.tick(45_000))).toEqual([]);
   });
 });
 

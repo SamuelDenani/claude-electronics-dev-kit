@@ -41,7 +41,8 @@ Device::Device(const Identity& identity, const Pin* pins, uint8_t count)
     : identity_(identity), pins_(pins), count_(count > kMaxPins ? kMaxPins : count),
       value_{}, known_{}, reported_{}, reportedAt_{}, lived_{}, livedKnown_{}, pending_{}, pendingCount_(0),
       queue_{}, queued_(0), commands_{}, slot_(0), saved_{}, savePending_(false), now_(0), seq_(0), linked_(false),
-      helloPending_(false), watching_(false), watchUntil_(0), liveAt_(0), topic_{}, payload_{}, length_(0) {}
+      helloPending_(false), watching_(false), watchUntil_(0), liveAt_(0),
+      beat_(0), beatAt_(0), topic_{}, payload_{}, length_(0) {}
 
 void Device::setId(const char* id) { identity_.id = id; }
 
@@ -53,6 +54,7 @@ void Device::boot(const SavedState& saved, uint32_t now) {
   savePending_ = true;
   seq_ = 0;
   queued_ = slot_ = pendingCount_ = 0;
+  beat_ = 0;
   linked_ = helloPending_ = watching_ = false;
   for (uint8_t i = 0; i < count_; i++) {
     const bool output = pins_[i].dir == Dir::Out;
@@ -100,6 +102,7 @@ void Device::input(const Event& event, uint32_t now) {
 void Device::tick(uint32_t now) {
   now_ = now;
   if (watching_ && static_cast<int32_t>(now - watchUntil_) >= 0) watching_ = false;
+  if (watching_ && now - beatAt_ >= kBeatEveryMs) beat();
   for (uint8_t i = 0; i < count_; i++) {
     const Pin& pin = pins_[i];
     if (pin.dir != Dir::In || pin.signal != Signal::Analog || !known_[i]) continue;
@@ -196,18 +199,32 @@ void Device::message(const Event& event) {
   uint32_t lease = 0;
   if (!readWatch(event.payload, event.length, lease)) return;
   if (!watching_) {
-    // Whoever starts looking gets every sensor once.
-    for (uint8_t i = 0; i < count_; i++) livedKnown_[i] = false;
+    // Whoever starts looking gets every pin at once.
+    beat();
     liveAt_ = now_ - kLiveEveryMs;
   }
   watching_ = true;
   watchUntil_ = now_ + lease * 1000;
 }
 
+void Device::beat() {
+  beat_ = 0;
+  for (uint8_t i = 0; i < count_; i++) {
+    if (known_[i]) beat_ |= uint32_t{1} << i;
+  }
+  beatAt_ = now_;
+}
+
+bool Device::telling(uint8_t i) const {
+  if (!known_[i]) return false;
+  if (beat_ & (uint32_t{1} << i)) return true;
+  return pins_[i].dir == Dir::In && pins_[i].signal == Signal::Analog && (!livedKnown_[i] || lived_[i] != value_[i]);
+}
+
 bool Device::liveDue() const {
   if (!watching_ || static_cast<int32_t>(now_ - watchUntil_) >= 0 || now_ - liveAt_ < kLiveEveryMs) return false;
   for (uint8_t i = 0; i < count_; i++) {
-    if (pins_[i].dir == Dir::In && pins_[i].signal == Signal::Analog && known_[i] && (!livedKnown_[i] || lived_[i] != value_[i])) return true;
+    if (telling(i)) return true;
   }
   return false;
 }
@@ -287,8 +304,7 @@ void Device::writeLive() {
   uint8_t some = 0;
   // What does not fit goes in the next one.
   for (uint8_t i = 0; i < count_ && some < kLiveSamples; i++) {
-    if (pins_[i].dir != Dir::In || pins_[i].signal != Signal::Analog || !known_[i]) continue;
-    if (livedKnown_[i] && lived_[i] == value_[i]) continue;
+    if (!telling(i)) continue;
     out.raw(some ? ",{\"pin\":" : "{\"pin\":");
     out.string(pins_[i].name, 16);
     out.raw(",\"value\":");
@@ -296,6 +312,7 @@ void Device::writeLive() {
     out.raw("}");
     lived_[i] = value_[i];
     livedKnown_[i] = true;
+    beat_ &= ~(uint32_t{1} << i);
     some++;
   }
   out.raw("]}");

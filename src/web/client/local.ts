@@ -57,6 +57,12 @@ export class LocalClient implements KitClient {
     this.engine.host = { capture: async () => capture() };
   }
 
+  /** No server, so no broker to listen to. */
+  readonly live = undefined;
+  subscribeLive() {
+    return () => {};
+  }
+
   /** No Claude is on the other end of the demo. */
   report() {}
 

@@ -1,8 +1,11 @@
 import { buildNets, checkCircuit, defOf, findTerminal, isUnbuilt, pinStatusOf, terminalIndex, type PinStatus, type Workspace } from '../../core/index.js';
+import type { KitClient } from '../client/client.js';
 import type { Selection } from '../scene/stage.js';
 import { CloseIcon } from './icons.js';
+import { DeviceSection, PinLive } from './live.js';
 
 interface Props {
+  client: KitClient;
   ws: Workspace;
   selection?: Selection;
   select(selection?: Selection): void;
@@ -46,7 +49,7 @@ function Header({ title, sub, close }: { title: string; sub?: string; close?: ()
   );
 }
 
-function Pin({ ws, id, select, run }: Props & { id: string }) {
+function Pin({ client, ws, id, select, run }: Props & { id: string }) {
   const { part, terminal } = findTerminal(ws, id);
   const status = pinStatusOf(ws, id, terminal.status);
   const index = terminalIndex(ws);
@@ -65,6 +68,7 @@ function Pin({ ws, id, select, run }: Props & { id: string }) {
           <div className="row"><button onClick={() => run('clear_pointers', { terminal: id })}>Fechar balão</button></div>
         </section>
       ))}
+      <PinLive client={client} ws={ws} terminal={id} />
       {terminal.detail && <p className="lead">{terminal.detail}</p>}
       {terminal.warning && <p className="warning">{terminal.warning}</p>}
       {joined.length > 0 && (
@@ -94,7 +98,7 @@ function Pin({ ws, id, select, run }: Props & { id: string }) {
   );
 }
 
-function PartDetails({ ws, id, select, run }: Props & { id: string }) {
+function PartDetails({ client, ws, id, select, run }: Props & { id: string }) {
   const part = ws.parts[id]!;
   const def = defOf(part);
   const next = ((part.rotation + 90) % 360) as 0 | 90 | 180 | 270;
@@ -104,6 +108,7 @@ function PartDetails({ ws, id, select, run }: Props & { id: string }) {
       {isUnbuilt(ws, part) && <p className="warning">Ainda não montado. Depois de montar, confira cada pino.</p>}
       {def.confidence && <p className="lead">{def.confidence}</p>}
       <p className="lead">{part.mount ? 'Encaixada na protoboard. Arraste para outro furo.' : 'Arraste para mover. Os fios vão junto.'}</p>
+      {part.kind === 'nodemcu-v3' && <DeviceSection key={id} client={client} ws={ws} part={id} run={run} />}
       {part.kind !== 'breadboard-400' && (
         <section>
           <h3>Pinos</h3>

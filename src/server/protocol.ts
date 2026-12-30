@@ -1,4 +1,4 @@
-import type { ToolResult, KitEvent, Screen, Workspace } from '../core/index.js';
+import type { ToolResult, KitEvent, LiveState, Screen, Workspace } from '../core/index.js';
 
 export interface WireState {
   ws: Workspace;
@@ -11,6 +11,8 @@ export interface WireState {
 
 export type ServerMessage =
   | { type: 'state'; state: WireState }
+  /** What boards say. On its own, so a value never drags the whole bench along. */
+  | { type: 'live'; live: LiveState }
   | { type: 'result'; id: number; ok: true; result: ToolResult }
   | { type: 'result'; id: number; ok: false; error: string }
   | { type: 'capture'; id: number };

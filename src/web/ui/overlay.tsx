@@ -3,9 +3,11 @@ import { findTerminal, pinStatusOf, terminalPoint, type Pointer, type Workspace 
 import type { Stage } from '../scene/stage.js';
 import { CloseIcon } from './icons.js';
 
+export interface Rect { x: number; y: number; w: number; h: number }
+
 export interface OverlayHandle {
-  /** Called once per drawn frame, before the glass is read. */
-  place(stage: Stage, size: { width: number; height: number; left: number; right: number; top: number; bottom: number }): void;
+  /** Called once per drawn frame, before the glass is read. Returns what is now covered, `taken` included. */
+  place(stage: Stage, size: { width: number; height: number; left: number; right: number; top: number; bottom: number }, taken: Rect[]): Rect[];
 }
 
 const LENS = 144;
@@ -45,10 +47,10 @@ export function Overlay({ ws, hover, handle, open, close }: { ws: Workspace; hov
   const tag = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(handle, () => ({
-    place(stage, size) {
+    place(stage, size, taken) {
       const callouts = [...root.current!.querySelectorAll<HTMLElement>('.callout')];
       const middle = size.left + (size.width - size.left - size.right) / 2;
-      const placed: { x: number; y: number; w: number; h: number }[] = [];
+      const placed: Rect[] = [...taken];
       const spots = callouts
         .map((el) => ({ el, p: stage.projectTerminal(el.dataset.terminal!) }))
         .sort((a, b) => (a.p?.y ?? 0) - (b.p?.y ?? 0));
@@ -134,6 +136,7 @@ export function Overlay({ ws, hover, handle, open, close }: { ws: Workspace; hov
         const ty = showLens ? (below ? cy + LENS / 2 + 10 : cy - LENS / 2 - tag.current!.offsetHeight - 10) : target.y - 44;
         tag.current!.style.transform = `translate(${Math.min(Math.max(cx - w / 2, 8), size.width - w - 8)}px, ${ty}px)`;
       }
+      return placed;
     },
   }));
 

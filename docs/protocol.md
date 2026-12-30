@@ -148,6 +148,8 @@ Amostras rápidas, para a tela. No máximo 10 mensagens por segundo, e **só com
 
 Não tem `seq`: perder amostra é aceito.
 
+Enquanto vale o `watch`, vão as entradas analógicas que mudaram. Quando alguém começa a olhar, e depois a cada 10 s, vai o valor atual de todos os pinos, entradas e saídas. É o que mostra que uma placa parada continua no ar, e o que repõe um valor perdido. Como em `event`, o valor de uma saída é o comandado.
+
 ## `ew/<id>/watch`
 
 Alguém está olhando o aparelho. O servidor renova a cada 10 s, e cada um vale 30 s.
