@@ -134,7 +134,8 @@ describe('a recorded day', () => {
   }, 60_000);
 
   it('begins at the boot, when the board was already on at midnight', async () => {
-    const midnight = START + 6 * HOUR;
+    // Clear of the outages, whose events arrive minutes after they happened.
+    const midnight = START + 6.5 * HOUR;
     const [hello] = day;
     const before = day.filter((l) => l.at < midnight);
     const after = [hello!, ...day.filter((l) => l.at >= midnight)];
