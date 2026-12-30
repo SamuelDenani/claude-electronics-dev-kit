@@ -13,5 +13,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # The tests build the firmware core. Keep the version in step with scripts/firmware.mjs.
+      - run: pip install ziglang==0.17.1
       - run: npm ci
       - run: npm run check
