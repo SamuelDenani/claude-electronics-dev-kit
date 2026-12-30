@@ -63,6 +63,33 @@ button.icon:hover { background: var(--fill); }
 .segments button:not([aria-pressed="true"]) { background: none; }
 .pair { display: flex; }
 
+/* Where the values on the bench come from, on a row of its own under the bar. */
+.source-row { flex: 1 0 100%; display: flex; pointer-events: none; }
+.source { position: relative; pointer-events: auto; max-width: 100%; height: 48px; padding: 0 16px 0 4px; border-radius: 24px; display: flex; align-items: center; gap: 10px; }
+.source .news { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--soft); }
+.source button.news { min-height: 36px; margin: 0 -8px; padding: 0 8px; background: none; }
+.source button.news:hover { background: var(--fill); }
+.source .news.is-bad { color: #ffd9a8; }
+
+/* A value beside its pin. Small and dark, with a body of its own: many can show at once. */
+.readings .reading { position: absolute; left: 0; top: 0; visibility: hidden; display: flex; gap: 5px; align-items: baseline; min-height: 22px; padding: 2px 9px; border-radius: 11px; background: rgb(17 38 39 / 0.94); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; pointer-events: auto; transition: none; }
+.readings .reading:hover { background: #1d3f41; }
+.readings .reading:active { scale: 0.96; }
+.reading strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.reading span { color: var(--soft); }
+.reading.is-stale { opacity: 0.55; }
+.readings .leaders path { stroke: #cfe0df; stroke-width: 1; opacity: 0.6; }
+@media (pointer: coarse) { .readings .reading { min-height: 32px; align-items: center; } }
+
+.device p { font-size: 15px; }
+.device .small { font-size: 13px; color: var(--soft); }
+.device .row, .device form, .device .events { margin-top: 8px; }
+.device form { display: flex; gap: 8px; }
+.device input { flex: 1 1 0; min-height: 36px; padding: 0 12px; border: 0; border-radius: 14px; background: rgb(0 0 0 / 0.35); color: var(--ink); font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+.device input:focus-visible { outline: 2px solid var(--agent); outline-offset: 2px; }
+.device .events { font-size: 13px; color: var(--soft); }
+.device time { font-variant-numeric: tabular-nums; opacity: 0.75; }
+
 h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 
 /* The project's name on the brand panel opens its menu. Tabs can sit beside it later. */
@@ -216,7 +243,7 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
 
 /* Desktop chrome is drawn a size down. Phones keep full size, for the touch targets. */
 @media (min-width: 600px) {
-  .bench > [data-glass], .top > [data-glass], .side > [data-glass], .toasts > [data-glass] { zoom: 0.86; }
+  .bench > [data-glass], .top > [data-glass], .source-row > [data-glass], .side > [data-glass], .toasts > [data-glass] { zoom: 0.86; }
   /* Callouts and the tag are placed by script, so their own sizes are scaled instead. */
   .callout { max-width: 215px; padding: 10px 15px 11px; border-radius: 21px; font-size: 13px; }
   .callout strong { font-size: 16.5px; }
@@ -251,7 +278,7 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
   .side.shows-details > .inspector { display: grid; }
   .side.shows-feed > .feed { display: flex; }
   .has-help .side { display: none; }
-  .toasts { left: var(--gap); right: var(--gap); top: var(--free-top); bottom: auto; }
+  .toasts { left: var(--gap); right: var(--gap); top: var(--top-end); bottom: auto; }
   .bench > .projects { top: calc(var(--free-top) / 0.86); }
 }
 
@@ -273,13 +300,17 @@ code { font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select
   .dock .actions button { flex: 1; width: auto; min-height: 44px; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 14px; }
   /* Fingers on the glass need no legend for trackpad and mouse. */
   .legend, .controls-toggle { display: none; }
-  .side { top: calc(126px + env(safe-area-inset-top)); bottom: calc(148px + env(safe-area-inset-bottom)); left: var(--gap); right: var(--gap); width: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  .source { height: 46px; gap: 8px; padding-right: 12px; }
+  .source .segments { flex: none; }
+  .source .segments button { padding: 0 10px; }
+  .source .news { font-size: 12px; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: left; }
+  .side { top: var(--top-end); bottom: calc(148px + env(safe-area-inset-bottom)); left: var(--gap); right: var(--gap); width: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
   .inspector { display: none; }
   .inspector.is-open { display: grid; flex: 0 1 auto; max-height: 34vh; gap: 10px; padding: 18px 18px 24px; }
   .feed { flex: 0 0 auto; max-height: 18vh; padding: 10px 6px 2px 16px; }
   .has-help .side { display: none; }
   .callout { max-width: 210px; padding: 10px 15px 11px; font-size: 14px; }
-  .toasts { left: var(--gap); right: var(--gap); top: calc(126px + env(safe-area-inset-top)); bottom: auto; }
+  .toasts { left: var(--gap); right: var(--gap); top: var(--top-end); bottom: auto; }
   .bench > .projects { top: calc(122px + env(safe-area-inset-top)); max-height: calc(100% - 140px); }
   .project span { max-width: 140px; }
 }

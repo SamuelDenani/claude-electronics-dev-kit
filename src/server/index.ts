@@ -25,7 +25,9 @@ function openBench(): void {
     .unref();
 }
 
+const brokerUrl = env('MQTT_URL');
 const { http, engine } = createKitServer(saved, {
+  broker: brokerUrl ? { url: brokerUrl, username: env('MQTT_USERNAME'), password: env('MQTT_PASSWORD') } : undefined,
   library,
   webDir: existsSync(webDir) ? webDir : undefined,
   remoteOrigin: env('REMOTE_ORIGIN'),
@@ -41,5 +43,7 @@ http.on('error', (error: NodeJS.ErrnoException) => {
 http.listen(port, '127.0.0.1', () => {
   console.log(`Bench    http://127.0.0.1:${port}`);
   console.log(`MCP      claude mcp add --transport http electronics http://127.0.0.1:${port}/mcp`);
+  // Only the address: a password may be in the URL.
+  if (brokerUrl) console.log(`Broker   ${new URL(brokerUrl).host}`);
   console.log(`Saved in ${dataDir}`);
 });

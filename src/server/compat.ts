@@ -2,7 +2,7 @@ import { cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** What the product was called before it was Electrowright, still honoured where people's setups and data carry it. */
-export const env = (name: 'PORT' | 'OPEN' | 'DATA_DIR' | 'REMOTE_ORIGIN'): string | undefined =>
+export const env = (name: 'PORT' | 'OPEN' | 'DATA_DIR' | 'REMOTE_ORIGIN' | 'MQTT_URL' | 'MQTT_USERNAME' | 'MQTT_PASSWORD'): string | undefined =>
   process.env[`ELECTROWRIGHT_${name}`] ?? process.env[`ELECTRONICS_KIT_${name}`];
 
 export const OLD_DATA_DIR = '.claude-electronics-dev-kit';

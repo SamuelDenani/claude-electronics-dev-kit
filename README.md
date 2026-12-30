@@ -49,6 +49,23 @@ A ferramenta `get_selection` diz o que está selecionado e em que vista, na aba 
 
 Quando o Claude começa a usar a bancada e nenhuma aba está conectada, o servidor abre o navegador nela.
 
+## Espelho ao vivo
+
+Com um broker MQTT configurado, a bancada mostra o que uma placa de verdade diz, pelo [protocolo](docs/protocol.md). Ela só olha: nunca comanda a placa.
+
+1. Suba o servidor com `ELECTROWRIGHT_MQTT_URL` e, se o broker pedir, usuário e senha.
+2. Selecione a NodeMCU e, em "Aparelho", escolha o aparelho ou digite o id dele. O Claude faz o mesmo com `bind_device`.
+3. O valor aparece ao lado de cada pino e o fio da ligação acende. Saída aparece como "comandado", porque não é medida. Sem notícia por 30 s, o valor esmaece com a hora da última leitura.
+
+Sem placa nenhuma, dá para ver com um broker de teste e uma placa inventada, em dois terminais (precisa do Zig):
+
+```sh
+npx tsx scripts/fake-board.ts
+ELECTROWRIGHT_MQTT_URL=mqtt://127.0.0.1:18830 npm start
+```
+
+Na bancada, ligue a NodeMCU ao aparelho `desk-lamp`. Os pinos da placa inventada são D1, D2 e A0.
+
 ## Projetos e versões
 
 Clique no nome do projeto, no alto à esquerda. Dá para criar, salvar como, abrir, renomear, duplicar e apagar (vai para a lixeira, de onde volta). A bancada salva sozinha o projeto aberto.
@@ -78,6 +95,9 @@ A checagem do circuito procura erros conhecidos, como curto, 5 V num pino de 3,3
 | `ELECTROWRIGHT_PORT` | `4747` | Porta do servidor |
 | `ELECTROWRIGHT_OPEN` | ligado | `0` impede o servidor de abrir o navegador |
 | `ELECTROWRIGHT_DATA_DIR` | `~/.electrowright` | Onde a bancada fica salva |
+| `ELECTROWRIGHT_MQTT_URL` | nenhum | Endereço do broker, como `mqtt://192.0.2.10:1883` ou `mqtts://...`. Sem ele não há espelho ao vivo |
+| `ELECTROWRIGHT_MQTT_USERNAME` | nenhum | Usuário do broker |
+| `ELECTROWRIGHT_MQTT_PASSWORD` | nenhum | Senha do broker. Passe pelo ambiente, nunca num arquivo do repositório |
 | `ELECTROWRIGHT_REMOTE_ORIGIN` | nenhum | Um endereço exato, como `https://maquina.tailnet.ts.net:4747`, que um proxy local pode encaminhar para a tela |
 
 O projeto se chamava `claude-electronics-dev-kit`. Os nomes antigos das variáveis (`ELECTRONICS_KIT_*`) continuam aceitos. Na primeira vez, `~/.claude-electronics-dev-kit` é copiada para `~/.electrowright` e fica como estava. O que a demo guardou no navegador com a chave antiga também continua sendo lido.

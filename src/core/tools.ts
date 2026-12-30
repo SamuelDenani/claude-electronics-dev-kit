@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { CATALOG, ID_PREFIX, PART_KINDS } from './catalog.js';
+import { DEVICE_ID } from './device-protocol.js';
 import { checkCircuit, pinStatusOf } from './checks.js';
 import {
   ToolError, defOf, findTerminal, freeSpot, holesUnder, occupiedHoles, overlapping, positionForHole, snap, terminalPoint,
 } from './geometry.js';
 import { checkRefs, link } from './refs.js';
 import { emptyWorkspace } from './examples.js';
+import { boundBoards, boundParts, type LiveState } from './live.js';
 import { mainsWires } from './mains.js';
 import { buildNets, terminalIndex } from './nets.js';
 import type { Actor, Library, Part, PinRole, Screen, Workspace } from './types.js';
@@ -16,6 +18,8 @@ export interface Host {
   capture?(): Promise<string>;
   /** The tab the person touched last. Missing when no tab is open. */
   screen?(): Screen | undefined;
+  /** What these devices say right now. Missing where there is no server to listen to them. */
+  live?(devices: string[]): Promise<LiveState>;
 }
 
 export interface ToolContext {
@@ -145,6 +149,74 @@ async function startProject(ctx: ToolContext, name: string, ws: Workspace): Prom
   await library.save(ctx.ws);
   await ctx.switchTo(await library.create(name, ws));
 }
+
+const isBoard = (part: Part) => part.kind === 'nodemcu-v3';
+
+const LIVE_TOOLS: Tool[] = [
+  tool({
+    name: 'bind_device',
+    title: 'Ligar a placa a um aparelho',
+    description: 'Say which real device a board of the bench mirrors, by the id of its MQTT topics (ew/<id>/...). From then on the bench shows what that device reports. Leave "device" empty to unbind. It only watches: the bench never commands the device.',
+    input: z.object({
+      part: z.string().describe('Board part id, for example "board1".'),
+      device: z.string().max(32).default('').describe('Device id, 1 to 32 lowercase letters, digits and hyphens. get_live lists the ones heard from.'),
+    }),
+    edits: true,
+    run: ({ ws }, { part: id, device }) => {
+      const part = ws.parts[id];
+      if (!part) throw new ToolError(`There is no part "${id}".`);
+      if (!isBoard(part)) throw new ToolError(`${id} is not a board.`, 'Só uma placa pode ser ligada a um aparelho.');
+      if (!device) {
+        if (!part.device) throw new ToolError(`${id} is not bound to any device.`, 'Essa placa não está ligada a nenhum aparelho.');
+        delete part.device;
+        return { summary: `Desligou ${partLink(part)} do aparelho`, touched: [id] };
+      }
+      if (!DEVICE_ID.test(device)) {
+        throw new ToolError(`Invalid device id "${device}", expected ${DEVICE_ID.source}.`, 'O nome do aparelho usa letras minúsculas, números e hífens.');
+      }
+      const other = boundParts(ws).find((p) => p.device === device && p.id !== id);
+      if (other) throw new ToolError(`${device} is already bound to ${other.id}.`, `Esse aparelho já está em ${other.label}.`);
+      if (part.device === device) throw new ToolError(`${id} is already bound to ${device}.`, 'Essa placa já está ligada a esse aparelho.');
+      part.device = device;
+      return { summary: `Ligou ${partLink(part)} ao aparelho ${device}`, touched: [id], data: part };
+    },
+  }),
+  tool({
+    name: 'get_live',
+    title: 'Ver o que a placa diz',
+    description: 'What the real devices bound to the boards say right now, and which other devices were heard. For an output ("dir": "out") the value is what the board commanded, never a measurement: say "commanded", not that a relay closed or a motor turned. When "stale" is true the reading is old: say when it was taken. "uncertain" and "gap" mean events were lost, so do not fill them in.',
+    input: z.object({}),
+    readOnly: true,
+    run: async ({ ws, host }) => {
+      const state = await host.live?.(boundParts(ws).map((p) => p.device!));
+      if (!state || state.broker === 'none') {
+        return {
+          summary: 'Olhou o que a placa diz',
+          data: { source: 'real', broker: 'none', boards: [], message: 'This bench is not listening to any broker, so there is nothing live. The server reads ELECTROWRIGHT_MQTT_URL.' },
+        };
+      }
+      const iso = (at?: number) => (at === undefined ? undefined : new Date(at).toISOString());
+      const boards = boundBoards(ws, state).map((board) => ({
+        ...board,
+        heardAt: iso(board.heardAt),
+        gap: board.gap && { lost: board.gap.lost, at: iso(board.gap.at) },
+        events: board.events.map((e) => ({ ...e, at: iso(e.at) })),
+        pins: board.pins.map((pin) => ({
+          ...pin, commanded: pin.dir === 'out', at: iso(pin.at),
+          ageSeconds: pin.at === undefined ? undefined : Math.round((state.now - pin.at) / 1000),
+        })),
+      }));
+      const taken = new Set(boards.map((b) => b.device));
+      return {
+        summary: 'Olhou o que a placa diz',
+        data: {
+          source: 'real', broker: state.broker, boards,
+          unbound: state.devices.filter((d) => !taken.has(d.id)).map(({ id, status, reason, online, kind, board, firmware }) => ({ id, status, reason, online, kind, board, firmware })),
+        },
+      };
+    },
+  }),
+];
 
 const PROJECT_TOOLS: Tool[] = [
   tool({
@@ -683,6 +755,7 @@ export const TOOLS: Tool[] = [
       return { summary: 'Limpou a bancada' };
     },
   }),
+  ...LIVE_TOOLS,
   ...PROJECT_TOOLS,
 ];
 

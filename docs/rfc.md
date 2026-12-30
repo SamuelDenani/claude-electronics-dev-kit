@@ -36,6 +36,7 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 | Desenhar | `sketch`, `erase_sketch` |
 | Anotar | `add_note` |
 | Conferir | `set_pin_status` |
+| Ao vivo | `bind_device`, `get_live` |
 | Voltar | `undo`, `redo`, `clear_workspace` |
 
 `capture_view` devolve uma foto da cena com a câmera em que você está, então o Claude vê o que você vê.
@@ -54,6 +55,15 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 Depois de cada chamada o servidor manda o estado inteiro e o evento para todas as telas. O estado é pequeno, uns poucos KB mais o feed (no máximo 500 entradas, perto de 100 KB), e num servidor local mandar tudo evita uma classe inteira de bugs de sincronia. A cena compara com o que já tem e anima só a diferença: o fio cresce, a peça desce, o pino acende.
 
 A demo usa o mesmo motor dentro da página, sem servidor. Por isso ela não é uma versão paralela.
+
+## Espelho da placa de verdade
+
+O servidor assina um broker MQTT e mostra em cima de cada pino o que a placa diz, pelo [protocolo](protocol.md). `bind_device` liga uma placa da bancada a um aparelho e `get_live` devolve ao Claude o mesmo que a tela mostra.
+
+- **Só olha.** A única coisa que o servidor publica é `ew/<id>/watch`, que pede à placa amostras rápidas enquanto há alguém olhando. Nada comanda o aparelho.
+- **O valor não é parte da bancada.** O vínculo é salvo no projeto e se desfaz. Os valores ficam na memória do servidor, viajam numa mensagem própria do WebSocket e não entram no Desfazer, no arquivo do projeto nem no Diário. Reiniciar o servidor esquece tudo que foi ouvido.
+- **Não inventa.** Saída aparece como "comandado", porque não é medida. Sem notícia por 30 s, o valor esmaece com a hora da última leitura. Evento perdido aparece como buraco, e o valor anterior a ele fica marcado com "?". Aparelho com versão de protocolo recusada não tem nada aceito.
+- **Uma fonte por vez.** A barra Real, Simulado e Replay diz de onde vêm os valores.
 
 ## Feed e notas
 
@@ -107,7 +117,7 @@ Se a máquina não acompanhar, a resolução da cena cai sozinha.
 
 ## Decisões em aberto
 
-1. **Leitura real da placa na cena.** Um processo lê a serial e chama uma ferramenta `set_reading`, e o valor do A0 aparece em cima do pino. Recomendo que seja o próximo passo, porque liga a réplica ao que está acontecendo na mesa.
+1. **Leitura real da placa na cena.** Decidida e substituída. A ideia era um processo ler a serial e chamar uma ferramenta `set_reading`. No lugar entrou o espelho ao vivo por MQTT, acima: a placa na parede não tem cabo, e um valor lido não pode virar parte da bancada.
 2. **Próxima placa.** Uno, Pico, ESP32 com câmera ou Pi 3. Recomendo fechar a ESP8266 com uma foto de cima antes, e depois a placa que o ventilador for usar.
-3. **Onde roda.** Hoje é local, sem login. No homelab daria para usar pelo celular, mas aí precisa de autenticação. Recomendo ficar local até a leitura real funcionar.
+3. **Onde roda.** Hoje é local, sem login. No homelab daria para usar pelo celular, mas aí precisa de autenticação. Recomendo ficar local até o espelho ser usado com uma placa de verdade.
 4. **Licença.** O repo está como privado e sem licença. Recomendo deixar assim e decidir se um dia for abrir.

@@ -1,10 +1,12 @@
 import type { Screen, ToolResult } from '../../core/index.js';
 import type { ServerMessage } from '../../server/protocol.js';
-import type { KitClient, Snapshot } from './client.js';
+import type { Heard, KitClient, Snapshot } from './client.js';
 
 /** Talks to the server over one WebSocket and reconnects by itself. */
 export class RemoteClient implements KitClient {
   snapshot: Snapshot | undefined;
+  live: Heard | undefined;
+  private liveListeners = new Set<() => void>();
   private socket?: WebSocket;
   private listeners = new Set<() => void>();
   private pending = new Map<number, { resolve(r: ToolResult): void; reject(e: Error): void }>();
@@ -35,6 +37,9 @@ export class RemoteClient implements KitClient {
     if (message.type === 'state') {
       this.snapshot = { ...message.state, mode: 'live', link: 'open' };
       this.emit();
+    } else if (message.type === 'live') {
+      this.live = { state: message.live, offset: message.live.now - Date.now() };
+      this.liveListeners.forEach((l) => l());
     } else if (message.type === 'result') {
       const waiting = this.pending.get(message.id);
       this.pending.delete(message.id);
@@ -52,6 +57,11 @@ export class RemoteClient implements KitClient {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  subscribeLive(listener: () => void): () => void {
+    this.liveListeners.add(listener);
+    return () => this.liveListeners.delete(listener);
   }
 
   call(tool: string, input: unknown = {}): Promise<ToolResult> {

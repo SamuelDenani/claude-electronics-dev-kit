@@ -8,6 +8,7 @@ import { Feed } from './feed.js';
 import { readPanels } from './glass-panels.js';
 import { ChevronIcon, CircuitIcon, CloseIcon, DetailsIcon, FeedIcon, Mark, PART_ICONS, PenIcon, PlayIcon, PlugIcon, RedoIcon, UndoIcon } from './icons.js';
 import { Inspector } from './inspector.js';
+import { LiveLayer, SourceBar, type LiveHandle } from './live.js';
 import { Overlay, type OverlayHandle } from './overlay.js';
 import { ProjectsMenu, dateOf, type Viewing } from './projects.js';
 
@@ -38,7 +39,9 @@ const onCompact = (listener: () => void) => {
 function insets(root: HTMLElement) {
   const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
   const { clientWidth: width, clientHeight: height } = root;
-  const [top, dock] = [box('.top'), box('.dock')];
+  // The source bar, on its own row under these, does not push the scene: it was framed without it.
+  const top = { bottom: Math.max(box('.brand').bottom, box('.views').bottom) };
+  const dock = box('.dock');
   // On a phone the tray lies along the bottom and the panels stack above it.
   // A phone keeps room for the feed; a half screen keeps it closed.
   if (dock.width > dock.height) return { left: 0, right: 0, top: top.bottom + 8, bottom: height - dock.top + (COMPACT.matches ? 8 : Math.min(height * 0.18, 150)) };
@@ -83,6 +86,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage>(null);
   const overlay = useRef<OverlayHandle>(null);
+  const liveLayer = useRef<LiveHandle>(null);
   const refit = useRef(() => {});
   const size = useRef({ width: 1, height: 1, left: 0, right: 0, top: 0, bottom: 0 });
   const [selection, setSelection] = useState<Selection>();
@@ -142,7 +146,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         // On a half screen the open panel lies over the scene, so balloons stay above it.
         const sheet = COMPACT.matches && root.current!.querySelector<HTMLElement>('.side');
         const bottom = sheet && sheet.offsetHeight ? size.current.height - sheet.getBoundingClientRect().top + 8 : size.current.bottom;
-        overlay.current?.place(s, { ...size.current, bottom });
+        const rects = (selector: string) => [...root.current!.querySelectorAll<HTMLElement>(selector)]
+          .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
+        const frame = { ...size.current, bottom };
+        const taken = overlay.current?.place(s, frame, rects('.source'));
+        liveLayer.current?.place(s, frame, taken ?? [], rects('.top [data-glass], .side > [data-glass], .dock, .toasts > [data-glass], .bench > .projects'));
       },
     });
     stage.current = s;
@@ -159,6 +167,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       el.style.setProperty('--free-right', `${free.right}px`);
       el.style.setProperty('--free-top', `${free.top}px`);
       el.style.setProperty('--free-bottom', `${free.bottom}px`);
+      el.style.setProperty('--top-end', `${el.querySelector('.top')!.getBoundingClientRect().bottom + 8}px`);
       s.resize(width, height, free);
     };
     refit.current = fit;
@@ -227,13 +236,13 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     const el = root.current!;
     const pass = (e: WheelEvent) => {
       if (e.target === canvas.current) return;
-      const balloon = (e.target as Element).closest('.callout');
+      const balloon = (e.target as Element).closest('.callout, .reading');
       if (balloon || e.ctrlKey) e.preventDefault();
       if (balloon) canvas.current!.dispatchEvent(new WheelEvent('wheel', e));
     };
     // The right button turns the camera, so the browser menu stays off the scene.
     const noMenu = (e: MouseEvent) => {
-      if (e.target === canvas.current || (e.target as Element).closest('.callout')) e.preventDefault();
+      if (e.target === canvas.current || (e.target as Element).closest('.callout, .reading')) e.preventDefault();
     };
     el.addEventListener('wheel', pass, { passive: false });
     el.addEventListener('contextmenu', noMenu);
@@ -270,6 +279,8 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         if (!target.closest('.projects, .project')) setProjectsOpen(false);
       }}>
       <canvas ref={canvas} aria-label="Bancada em 3D. Dois dedos giram, arrastar o fundo desloca, pinça aproxima." />
+      <LiveLayer client={client} ws={ws} hidden={Boolean(viewing)} stage={stage} handle={liveLayer}
+        select={(id) => select({ type: 'terminal', id })} />
       <Overlay ws={ws} hover={hover} handle={overlay}
         open={(id) => select({ type: 'terminal', id })} close={(terminal) => run('clear_pointers', { terminal })} />
 
@@ -299,6 +310,10 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
             <button className="icon" disabled={!snapshot.canRedo || Boolean(viewing)} onClick={() => run('redo')} aria-label="Refazer" title="Refazer"><RedoIcon /></button>
           </span>
         </nav>
+
+        <div className="source-row">
+          <SourceBar client={client} ws={ws} snapshot={snapshot} select={(id) => select({ type: 'part', id })} />
+        </div>
       </div>
 
       {project && projectsOpen && (
@@ -307,7 +322,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       )}
 
       <div className={`side ${panel ? `shows-${panel}` : ''}`}>
-        <Inspector ws={ws} selection={selection} select={select} run={run} />
+        <Inspector client={client} ws={ws} selection={selection} select={select} run={run} />
         <Feed ws={ws} filter={selection?.type === 'terminal' ? selection.id : undefined} clear={() => select(undefined)}
           highlight={highlight} focus={(target) => run('set_view', { view: 'focus', target })} />
       </div>

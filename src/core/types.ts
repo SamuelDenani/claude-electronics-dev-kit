@@ -55,6 +55,8 @@ export interface Part {
   z: number;
   rotation: 0 | 90 | 180 | 270;
   params: Record<string, string | number>;
+  /** For a board: the id of the real device it mirrors, as in its MQTT topics. */
+  device?: string;
   /** Present when the legs are in a breadboard: terminal id -> "bb1.e10". */
   mount?: { board: string; holes: Record<string, string> };
 }

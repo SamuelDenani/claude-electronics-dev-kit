@@ -70,6 +70,14 @@ export class WireView {
     return mesh;
   }
 
+  /** Lights the wire from 0, plain, to 1. Materials are shared, so it swaps to another and never changes one. */
+  glow(level: number): void {
+    const color = new THREE.Color(this.wire.color);
+    const step = Math.ceil(level * 4) / 4;
+    const lit = step ? { emissive: color.clone().lerp(new THREE.Color(1, 1, 1), 0.25).getHex(), emissiveIntensity: step * 0.9 } : {};
+    this.tube.material = solid(color.getHex(), 0.42, 0, { clearcoat: 0.3, ...lit });
+  }
+
   setGrowth(value: number): void {
     this.growth = value;
     const total = this.tube.geometry.index!.count;
