@@ -156,4 +156,11 @@ export class Firmware {
     this.wasm.ew_tick!(now);
     return this.drain();
   }
+
+  /** An export of the product's own, for what the library does not know. Its effects come with the next call. */
+  call(name: string, ...args: number[]): number {
+    const own = name.startsWith('ew_') ? undefined : this.wasm[name];
+    if (typeof own !== 'function') throw new Error(`The firmware has no export "${name}" of its own.`);
+    return own(...args);
+  }
 }

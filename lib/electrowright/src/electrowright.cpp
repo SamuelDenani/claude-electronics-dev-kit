@@ -320,7 +320,7 @@ void Device::writeLive() {
   liveAt_ = now_;
 }
 
-bool Device::next(Effect& effect) {
+bool Device::next(Effect& effect, bool publish) {
   effect = Effect{};
   if (pendingCount_) {
     effect.type = Effect::Type::SetPin;
@@ -336,7 +336,7 @@ bool Device::next(Effect& effect) {
     effect.saved = &saved_;
     return true;
   }
-  if (!linked_) return false;
+  if (!linked_ || !publish) return false;
   effect.type = Effect::Type::Publish;
   if (helloPending_) {
     helloPending_ = false;

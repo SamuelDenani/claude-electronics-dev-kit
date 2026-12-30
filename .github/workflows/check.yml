@@ -20,3 +20,11 @@ jobs:
       - run: pip install ziglang==0.17.1
       - run: npm ci
       - run: npm run check
+      # Temporary, taken out before the merge: this branch has no Zig at hand to refresh the prebuilt files.
+      - if: always()
+        run: npm run firmware:prebuilt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prebuilt
+          path: lib/electrowright/prebuilt
