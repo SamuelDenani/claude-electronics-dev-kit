@@ -1,0 +1,5 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload_base64": "eyJib290IjogMTcs",
+  "error": "payload: invalid JSON"
+}

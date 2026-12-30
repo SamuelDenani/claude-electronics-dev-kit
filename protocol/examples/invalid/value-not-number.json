@@ -1,0 +1,12 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 842,
+    "t": 91234,
+    "pin": "D1",
+    "dir": "out",
+    "value": "1"
+  },
+  "error": "value: expected a finite number"
+}

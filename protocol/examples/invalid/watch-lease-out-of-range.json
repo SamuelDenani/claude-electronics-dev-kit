@@ -1,0 +1,7 @@
+{
+  "topic": "ew/desk-lamp/watch",
+  "payload": {
+    "lease_s": 31
+  },
+  "error": "lease_s: expected an integer from 1 to 30"
+}

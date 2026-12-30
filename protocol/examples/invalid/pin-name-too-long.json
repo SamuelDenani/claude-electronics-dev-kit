@@ -1,0 +1,12 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 842,
+    "t": 91234,
+    "pin": "DDDDDDDDDDDDDDDDD",
+    "dir": "out",
+    "value": 0
+  },
+  "error": "pin: expected 1 to 16 printable ASCII characters"
+}

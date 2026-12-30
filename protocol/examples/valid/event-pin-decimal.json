@@ -1,0 +1,11 @@
+{
+  "topic": "ew/plant-pot/event",
+  "payload": {
+    "boot": 3,
+    "seq": 12,
+    "t": 600000,
+    "pin": "A0",
+    "dir": "in",
+    "value": 41.5
+  }
+}

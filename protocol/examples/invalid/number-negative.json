@@ -1,0 +1,12 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": -1,
+    "t": 91234,
+    "pin": "D1",
+    "dir": "out",
+    "value": 0
+  },
+  "error": "seq: expected an integer"
+}

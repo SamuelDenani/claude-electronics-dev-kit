@@ -1,0 +1,12 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 4294967296,
+    "seq": 842,
+    "t": 91234,
+    "pin": "D1",
+    "dir": "out",
+    "value": 0
+  },
+  "error": "boot: expected an integer from 0 to 4294967295"
+}

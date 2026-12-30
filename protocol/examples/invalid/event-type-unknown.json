@@ -1,0 +1,10 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 843,
+    "t": 91250,
+    "type": "reset"
+  },
+  "error": "type: expected one of: boot, command, link"
+}

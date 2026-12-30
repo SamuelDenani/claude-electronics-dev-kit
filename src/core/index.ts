@@ -8,3 +8,4 @@ export * from './refs.js';
 export * from './tools.js';
 export * from './engine.js';
 export * from './examples.js';
+export * from './device-protocol.js';

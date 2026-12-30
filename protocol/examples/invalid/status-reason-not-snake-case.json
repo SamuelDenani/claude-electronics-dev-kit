@@ -1,0 +1,9 @@
+{
+  "topic": "ew/desk-lamp/ota/status",
+  "payload": {
+    "state": "rejected",
+    "version": "1.4.0",
+    "reason": "Wrong board"
+  },
+  "error": "reason: expected snake_case"
+}

@@ -1,0 +1,13 @@
+{
+  "topic": "ew/desk-lamp/live",
+  "payload": {
+    "boot": 17,
+    "t": 91300,
+    "samples": [
+      {
+        "pin": "A0",
+        "value": 512
+      }
+    ]
+  }
+}

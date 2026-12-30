@@ -1,0 +1,8 @@
+{
+  "topic": "ew/desk-lamp/ota/status",
+  "payload": {
+    "state": "done",
+    "version": "1.4.0"
+  },
+  "error": "state: expected one of"
+}

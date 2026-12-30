@@ -1,0 +1,11 @@
+{
+  "topic": "ew/desk-lamp/event",
+  "payload": {
+    "boot": 17,
+    "seq": 843,
+    "t": 91250,
+    "type": "command",
+    "name": "brightness",
+    "value": "2"
+  }
+}

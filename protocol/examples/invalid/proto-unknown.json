@@ -1,0 +1,7 @@
+{
+  "topic": "ew/desk-lamp/hello",
+  "payload": {
+    "proto": 2
+  },
+  "error": "Unsupported protocol version 2 from \"desk-lamp\". Supported: 1."
+}
