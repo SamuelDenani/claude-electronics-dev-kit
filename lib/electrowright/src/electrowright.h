@@ -109,8 +109,11 @@ class Device {
   void boot(const SavedState& saved, uint32_t now);
   void input(const Event& event, uint32_t now);
   void tick(uint32_t now);
-  /** Pins first, then what to save, then what to publish: telling never delays doing. */
-  bool next(Effect& effect);
+  /**
+   * Pins first, then what to save, then what to publish: telling never delays doing. A shell with no room to send
+   * passes `publish` false, and the messages wait in the queue.
+   */
+  bool next(Effect& effect, bool publish = true);
 
   const Identity& identity() const { return identity_; }
   uint8_t pinCount() const { return count_; }
