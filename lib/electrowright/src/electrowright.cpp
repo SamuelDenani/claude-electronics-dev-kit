@@ -123,6 +123,10 @@ void Device::set(uint8_t pin, float value) {
   }
   pending_[kept] = pin;
   pendingCount_ = kept + 1;
+  // The reading that decided this may be one between two samples. Without it a replay could not decide the same.
+  for (uint8_t i = 0; i < count_; i++) {
+    if (pins_[i].dir == Dir::In && known_[i] && value_[i] != reported_[i]) report(i, false);
+  }
   report(pin, false);
 }
 

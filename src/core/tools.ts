@@ -10,6 +10,8 @@ import { emptyWorkspace } from './examples.js';
 import { boundBoards, boundParts, type LiveState } from './live.js';
 import { mainsWires } from './mains.js';
 import { DEFAULT_FIRMWARE, MAX_STEP_MS, SETTLE_MS, Simulation, type FirmwareStore } from './sim.js';
+import { DAY, RECORDING_DAYS, type RecordingStore } from './recording.js';
+import { Replay, TOLERANCE_MS, type ReplayState } from './replay.js';
 import { buildNets, terminalIndex } from './nets.js';
 import type { Actor, Library, Part, PinRole, Screen, Workspace } from './types.js';
 
@@ -23,6 +25,8 @@ export interface Host {
   live?(devices: string[]): Promise<LiveState>;
   /** The firmware the Simulado mode may run. Missing where the host has none. */
   firmware?: FirmwareStore;
+  /** What the boards told, day by day. Missing where there is no server to keep it. */
+  recordings?: RecordingStore;
 }
 
 export interface ToolContext {
@@ -33,6 +37,8 @@ export interface ToolContext {
   library?: Library;
   /** The running simulation, which lives beside the bench and not in it. */
   sim: { current(): Simulation | undefined; set(sim: Simulation | undefined): void };
+  /** The recorded day being replayed. Setting one ends the simulation, and the other way around. */
+  replay: { current(): Replay | undefined; set(replay: Replay | undefined): void };
   /** Puts another project on the bench. Do it last: from here on `ws` is not the bench any more. */
   switchTo(project: string): Promise<void>;
 }
@@ -283,6 +289,105 @@ const SIM_TOOLS: Tool[] = [
       running(sim);
       sim.set(undefined);
       return { summary: 'Desligou o modo Simulado' };
+    },
+  }),
+];
+
+const recordingsOf = ({ host }: Pick<ToolContext, 'host'>): RecordingStore => {
+  if (!host.recordings) throw new ToolError('This bench keeps no recordings: only the server does.', 'O Replay precisa do servidor.');
+  return host.recordings;
+};
+const replaying = (replay: ToolContext['replay']): Replay => {
+  const current = replay.current();
+  if (!current) throw new ToolError('Nothing is being replayed. Call start_replay first.', 'O modo Replay está desligado.');
+  return current;
+};
+const instant = z.union([z.number().min(0), z.iso.datetime({ offset: true })]);
+const momentOf = (value: z.output<typeof instant>) => (typeof value === 'number' ? value : Date.parse(value));
+const INSTANT = 'ISO 8601 with offset, or milliseconds since 1970.';
+const isoTime = (at: number) => new Date(at).toISOString();
+
+/** The same as the screen shows, with times a model can read. */
+const replayReport = (state: ReplayState) => ({
+  source: 'replay', limit: 'The recorded world does not react to the new decisions: this finds regressions, it predicts nothing.',
+  ...state, from: isoTime(state.from), to: isoTime(state.to), at: isoTime(state.at),
+  stretches: state.stretches.map((s) => ({ ...s, from: isoTime(s.from), to: isoTime(s.to) })),
+  differences: state.differences.map((d) => ({ ...d, from: isoTime(d.from), to: isoTime(d.to) })),
+  events: state.events.map((e) => ({ ...e, at: isoTime(e.at) })),
+});
+
+const REPLAY_TOOLS: Tool[] = [
+  tool({
+    name: 'list_recordings',
+    title: 'Ver as gravações',
+    description: `The days the server recorded, newest first: one per device and day, kept for ${RECORDING_DAYS} days. "lost" counts events that never arrived. They show the routine of the user's home, so do not copy them anywhere else.`,
+    input: z.object({ device: z.string().max(32).optional().describe('Only this device.') }),
+    readOnly: true,
+    run: async (ctx, { device }) => {
+      const recordings = (await recordingsOf(ctx).list()).filter((r) => !device || r.device === device);
+      return { summary: 'Viu as gravações', data: { recordings: recordings.map((r) => ({ ...r, from: isoTime(r.from), to: isoTime(r.to) })) } };
+    },
+  }),
+  tool({
+    name: 'start_replay',
+    title: 'Repetir um dia gravado',
+    description: `Turn on the Replay mode: the inputs of a recorded day go through a firmware, and its outputs are compared with what the board commanded that day, ${TOLERANCE_MS} ms apart at most. "verdict" is "same", "different" or "unproven", and only stretches with "proven" true count: a hole or an unknown start proves nothing, so never call it passed. With "sameVersion" true a difference is a fault of the simulation or something the recording does not carry, such as an analog reading between two samples, not a change of behaviour. The recorded world does not react to the new decisions, so do not tell the user what would have happened. Nothing reaches any real device.`,
+    input: z.object({
+      device: z.string().max(32).optional().describe('Device id. Default: the one the board is bound to, or the one recorded last.'),
+      day: z.string().regex(DAY).optional().describe('YYYY-MM-DD, from list_recordings. Default: the newest.'),
+      firmware: z.string().max(32).optional().describe('Name of the firmware. Default: one for this kind of device, in the recorded version when there is one.'),
+      part: z.string().optional().describe('Board part to show it on. Default: the one bound to the device, or the first board.'),
+    }),
+    run: async (ctx, { device, day, firmware, part: id }) => {
+      const { ws, host, replay } = ctx;
+      const recordings = recordingsOf(ctx);
+      if (!host.firmware) throw new ToolError('This bench has no firmware to run.', 'Esta bancada não tem firmware para repetir a gravação.');
+      const boards = Object.values(ws.parts).filter(isBoard);
+      const named = id === undefined ? undefined : ws.parts[id];
+      if (id !== undefined && !(named && isBoard(named))) throw new ToolError(`${id} is not a board of the bench.`, 'Só uma placa pode mostrar uma gravação.');
+      const part = named ?? (device ? boards.find((p) => p.device === device) : boards.find((p) => p.device)) ?? boards[0];
+      if (!part) throw new ToolError('There is no board on the bench.', 'Não há placa na bancada para mostrar a gravação.');
+      const next = await Replay.start(recordings, host.firmware, { board: part.id, device: device ?? part.device, day, firmware });
+      replay.set(next);
+      const state = next.state(ws);
+      return { summary: `Repetiu ${state.day} de ${state.device} com o firmware ${state.firmware}`, data: replayReport(state), touched: [part.id] };
+    },
+  }),
+  tool({
+    name: 'seek_replay',
+    title: 'Ir a um momento da gravação',
+    description: 'In the Replay mode, show the bench as it was at a moment: what the board read and commanded, and what this firmware commands. Use it to take the user to a difference.',
+    input: z.object({ at: instant.describe(INSTANT) }),
+    run: ({ ws, replay }, { at }) => {
+      const current = replaying(replay);
+      current.seek(momentOf(at));
+      return { summary: 'Foi a um momento da gravação', data: replayReport(current.state(ws)) };
+    },
+  }),
+  tool({
+    name: 'save_scenario',
+    title: 'Guardar um trecho como teste',
+    description: 'In the Replay mode, keep a stretch of the recording as a test scenario, in the data folder of the server. It begins at the boot before "to", since that is the only known start, and is judged from "from" on. It wants what the board commanded that day. It carries no device id and no date, but it is still real data from the user\'s home: never put it in a repository.',
+    input: z.object({
+      name: z.string().regex(/^[a-z0-9-]{1,40}$/).describe('Lowercase letters, digits and hyphens.'),
+      from: instant.optional().describe(`Default: the boot. ${INSTANT}`),
+      to: instant.optional().describe(`Default: the moment on screen. ${INSTANT}`),
+    }),
+    run: async (ctx, { name, from, to }) => {
+      const scenario = replaying(ctx.replay).scenario(name, from === undefined ? undefined : momentOf(from), to === undefined ? undefined : momentOf(to));
+      await recordingsOf(ctx).saveScenario(name, scenario);
+      return { summary: `Guardou o cenário ${name}`, data: { name, kind: scenario.kind, from: scenario.from, to: scenario.to, events: scenario.events.length } };
+    },
+  }),
+  tool({
+    name: 'stop_replay',
+    title: 'Sair do modo Replay',
+    description: 'Turn the Replay mode off. The bench goes back to showing what the real boards say.',
+    input: z.object({}),
+    run: ({ replay }) => {
+      replaying(replay);
+      replay.set(undefined);
+      return { summary: 'Desligou o modo Replay' };
     },
   }),
 ];
@@ -824,7 +929,7 @@ export const TOOLS: Tool[] = [
       return { summary: 'Limpou a bancada' };
     },
   }),
-  ...LIVE_TOOLS, ...SIM_TOOLS,
+  ...LIVE_TOOLS, ...SIM_TOOLS, ...REPLAY_TOOLS,
   ...PROJECT_TOOLS,
 ];
 

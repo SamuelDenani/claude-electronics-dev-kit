@@ -9,7 +9,8 @@ Pins that are not "verified" were never checked on the real board. Say so, and a
 Leave what is worth keeping as a note with add_note (why a pin can or cannot take something, what to check), citing every pin, hole and part as [A0](board1.A0) so the user can click it.
 Run check_circuit before telling the user to power anything. A clean result only means no known mistake was found.
 get_live says what a real board bound with bind_device reports. An output there was commanded, not measured, and an old reading is old: say both.
-start_sim runs the firmware on the bench's own parts, with set_input and step_sim. It is a simulation: say so, and do not take it for the real board.`;
+start_sim runs the firmware on the bench's own parts, with set_input and step_sim. It is a simulation: say so, and do not take it for the real board.
+start_replay gives a recorded day to a firmware and says where its outputs differ from what the board commanded. Only proven stretches count, and the recorded world does not react to the new decisions: say both. Recordings show the routine of the user's home, so keep them out of files, repositories and messages.`;
 
 /** The registry, spoken in MCP. There is no bench logic here on purpose. */
 function createMcpServer(engine: Engine, before: () => Promise<void>): McpServer {

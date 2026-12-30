@@ -2,7 +2,7 @@ import { buildNets, checkCircuit, defOf, findTerminal, isUnbuilt, pinStatusOf, t
 import type { KitClient } from '../client/client.js';
 import type { Selection } from '../scene/stage.js';
 import { CloseIcon } from './icons.js';
-import { DeviceSection, PinLive, SimSection } from './live.js';
+import { DeviceSection, ModeSection, PinLive } from './live.js';
 
 interface Props {
   client: KitClient;
@@ -147,7 +147,7 @@ function Circuit({ client, ws, select, run }: Props) {
   return (
     <>
       <Header title="Circuito" sub={sub} />
-      <SimSection client={client} />
+      <ModeSection client={client} run={run} />
       {findings.length > 0 && (
         <ul className="findings">
           {findings.map((f) => (

@@ -13,3 +13,5 @@ export * from './firmware.js';
 export * from './live.js';
 export * from './circuit.js';
 export * from './sim.js';
+export * from './recording.js';
+export * from './replay.js';

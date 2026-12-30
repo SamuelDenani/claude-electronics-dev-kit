@@ -241,6 +241,21 @@ describe('the watch of the bench', () => {
   });
 });
 
+describe('the reading behind a decision', () => {
+  it('is told before the output it moved, even between two samples', async () => {
+    const porch = await buildDevice(join(fixtures, 'porch-light'), out, { host: false });
+    const device = await load(porch);
+    device.boot(undefined, 0);
+    device.link(true, 1);
+    device.pin('A0', 392, 1000);
+    // Less than a second later, so by itself this reading would wait.
+    const told = messages(device.pin('A0', 250, 1005)).map((m) => [m.body.t, m.body.pin, m.body.value]);
+    expect(told).toEqual([[1005, 'A0', 250], [1005, 'D5', 1]]);
+    // One that moves nothing still waits.
+    expect(messages(device.pin('A0', 270, 1010))).toEqual([]);
+  }, 60_000);
+});
+
 describe('a long outage', () => {
   it('loses samples before the button, and shows the loss as a gap', async () => {
     const device = await load(desk);

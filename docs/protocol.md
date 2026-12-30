@@ -80,7 +80,7 @@ Por ser retido, o `hello` de um aparelho desligado continua no broker. Ele não 
 
 ## `ew/<id>/event`
 
-Sempre que uma entrada ou saída muda, e uma amostra por minuto de cada sensor.
+Sempre que uma entrada ou saída muda, e uma amostra por minuto de cada sensor. Antes de contar que uma saída mudou, a placa conta a leitura analógica daquele momento, se ela ainda não tinha ido.
 
 **Direção:** placa para servidor. **QoS:** 1. **Retido:** não.
 
@@ -106,7 +106,7 @@ Todo evento leva:
 
 **`value` de uma saída é o que a placa comandou, não o que foi medido.** `D1` em 1 quer dizer que a placa mandou, não que o relé fechou nem que o motor girou.
 
-Com `type`, são os outros eventos, de que o replay precisa:
+Com `type`, são os outros eventos, de que o [replay](rfc.md#gravação-e-replay) precisa:
 
 | `type` | Campos a mais | Limite |
 | --- | --- | --- |

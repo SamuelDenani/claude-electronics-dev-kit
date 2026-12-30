@@ -1,4 +1,4 @@
-import type { ToolResult, KitEvent, LiveState, Screen, SimState, Workspace } from '../core/index.js';
+import type { ToolResult, KitEvent, LiveState, ReplayState, Screen, SimState, Workspace } from '../core/index.js';
 
 export interface WireState {
   ws: Workspace;
@@ -15,6 +15,8 @@ export type ServerMessage =
   | { type: 'live'; live: LiveState }
   /** The simulation, or null when the Simulado mode is off. */
   | { type: 'sim'; sim: SimState | null }
+  /** The recorded day on screen, or null when the Replay mode is off. */
+  | { type: 'replay'; replay: ReplayState | null }
   | { type: 'result'; id: number; ok: true; result: ToolResult }
   | { type: 'result'; id: number; ok: false; error: string }
   | { type: 'capture'; id: number };

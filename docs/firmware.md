@@ -47,7 +47,7 @@ A casca da placa precisa ler cada entrada uma vez logo depois do `boot`, antes d
 
 O formato é o do [protocolo](protocol.md). O que o protocolo não dizia:
 
-- **Sensor analógico:** manda a primeira leitura e uma amostra por minuto. Um pino com `step` também avisa quando mudou pelo menos isso, no máximo uma vez por segundo.
+- **Sensor analógico:** manda a primeira leitura e uma amostra por minuto. Um pino com `step` também avisa quando mudou pelo menos isso, no máximo uma vez por segundo. Quando uma saída muda, a leitura que ainda não tinha sido contada vai logo antes dela, porque pode ser a que decidiu.
 - **`live`:** as entradas analógicas que mudaram e, quando alguém começa a olhar e depois a cada 10 s, o valor de todos os pinos. Até 16 por mensagem e no máximo 10 mensagens por segundo.
 - **Sem rede:** os eventos esperam na fila, com o `t` e o `seq` de quando aconteceram. Ao voltar saem o `hello`, a fila, o evento de rede e o valor de cada pino.
 - **Fila cheia:** cai primeiro a amostra mais velha. Sem amostra na fila, cai o evento mais velho. O `seq` perdido aparece como buraco.

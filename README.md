@@ -79,6 +79,29 @@ O Claude faz o mesmo com `start_sim`, `set_input`, `step_sim` e `stop_sim`. O qu
 
 Para rodar um firmware seu, compile com `npm run firmware` e suba o servidor com `ELECTROWRIGHT_FIRMWARE_DIR=build/firmware`.
 
+## Gravação e Replay
+
+Com o broker configurado, o servidor guarda o que cada placa conta, num arquivo por aparelho e por dia, por 30 dias. O Replay pega um desses dias, dá as mesmas entradas a um firmware e mostra onde ele faria outra coisa.
+
+1. Toque em "Replay". Ele abre o dia mais novo do aparelho ligado à placa, com o firmware daquele tipo de aparelho e, se houver, da mesma versão.
+2. A linha do tempo mostra em verde o que ficou igual, em vermelho as diferenças e tracejado o que não prova nada. Arraste, ou use ‹ e › para ir de uma diferença a outra.
+3. Na cena, cada pino mostra o valor naquele momento. Onde o firmware decide diferente, aparece também o que foi gravado.
+4. Escolha outro dia ou outro firmware na barra. "Real" volta ao que a placa diz agora.
+
+O que foi gravado não reage à decisão nova. Isso serve para achar regressão, não para prever o que aconteceria.
+
+O firmware do seu aparelho precisa estar em `ELECTROWRIGHT_FIRMWARE_DIR`. O Claude faz o mesmo com `list_recordings`, `start_replay`, `seek_replay` e `stop_replay`, e com `save_scenario` guarda um trecho como teste.
+
+**A gravação mostra a rotina da casa.** Ela fica na pasta de dados do servidor, só quem roda o servidor consegue ler, e nunca vai para um repositório.
+
+Para ver sem placa nenhuma, com dois dias inventados (precisa do Zig):
+
+```sh
+npx tsx scripts/invented-day.ts /tmp/porch
+```
+
+Ele escreve o comando para subir a bancada com esses dias.
+
 ## Projetos e versões
 
 Clique no nome do projeto, no alto à esquerda. Dá para criar, salvar como, abrir, renomear, duplicar e apagar (vai para a lixeira, de onde volta). A bancada salva sozinha o projeto aberto.
@@ -93,6 +116,8 @@ O Claude faz o mesmo pelo MCP, menos apagar.
 | `projects/<id>/project.json` | Um projeto |
 | `projects/<id>/versions/<id>.json` | Uma versão |
 | `trash/<id>/` | Projetos apagados |
+| `recordings/<aparelho>/<dia>.jsonl` | O que a placa contou num dia. Some depois de 30 dias |
+| `scenarios/<nome>.json` | Um trecho gravado, guardado como teste |
 | `workspace.json` | A bancada de antes de existirem projetos. Vira o projeto "Ventilador" na primeira vez e não é mais escrita |
 
 ## Antes de encaixar um fio de verdade

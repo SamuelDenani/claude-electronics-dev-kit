@@ -113,14 +113,14 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     try { store('controls', show ? 'shown' : 'hidden'); } catch { /* private window */ }
   };
 
-  const run = useCallback((tool: string, input?: unknown) => {
+  const run = useCallback((tool: string, input?: unknown): Promise<void> | void => {
     if (looking.current && !['set_view', 'set_hologram'].includes(tool)) {
       // Drawn again, so a part dragged in the old version goes back to its place.
       stage.current!.update(looking.current);
       setError('Você está olhando uma versão. Toque em Voltar para editar.');
       return;
     }
-    client.call(tool, input).then(
+    return client.call(tool, input).then(
       () => setError(undefined),
       (e: Error & { human?: string }) => setError(e.human ?? e.message),
     );
@@ -149,7 +149,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         const rects = (selector: string) => [...root.current!.querySelectorAll<HTMLElement>(selector)]
           .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
         const frame = { ...size.current, bottom };
-        const taken = overlay.current?.place(s, frame, rects('.source'));
+        const taken = overlay.current?.place(s, frame, rects('.source'), rects('.inspector.is-open'));
         liveLayer.current?.place(s, frame, taken ?? [], rects('.top [data-glass], .side > [data-glass], .dock, .toasts > [data-glass], .bench > .projects'));
       },
     });
@@ -158,6 +158,11 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       s.adaptive = false;
       Object.assign(window, { __stage: s, __client: client });
     }
+    // The source bar grows with a recorded day, and what hangs under it moves along. The scene stays put.
+    const below = () => {
+      const el = root.current!;
+      el.style.setProperty('--top-end', `${el.querySelector('.top')!.getBoundingClientRect().bottom + 8}px`);
+    };
     const fit = () => {
       const el = root.current!;
       const { clientWidth: width, clientHeight: height } = el;
@@ -167,12 +172,14 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       el.style.setProperty('--free-right', `${free.right}px`);
       el.style.setProperty('--free-top', `${free.top}px`);
       el.style.setProperty('--free-bottom', `${free.bottom}px`);
-      el.style.setProperty('--top-end', `${el.querySelector('.top')!.getBoundingClientRect().bottom + 8}px`);
+      below();
       s.resize(width, height, free);
     };
     refit.current = fit;
     const observer = new ResizeObserver(fit);
     observer.observe(root.current!);
+    const hanging = new ResizeObserver(below);
+    hanging.observe(root.current!.querySelector('.top')!);
     fit();
     // Claude must not take an old version for the bench, so there is nothing to capture while looking at one.
     client.setCapture(() => (looking.current ? '' : s.capture()));
@@ -181,7 +188,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
       s.update(looking.current ?? client.snapshot!.ws);
       setReady(true);
     });
-    return () => { observer.disconnect(); s.dispose(); };
+    return () => { observer.disconnect(); hanging.disconnect(); s.dispose(); };
   }, [client, run]);
 
   const [ready, setReady] = useState(false);
