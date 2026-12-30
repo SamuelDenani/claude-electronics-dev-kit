@@ -95,10 +95,11 @@ ELECTROWRIGHT_REMOTE_ORIGIN=https://maquina.tailnet.ts.net:4747 npm start
 
 | Pasta | O que tem |
 | --- | --- |
+| `lib/electrowright` | O núcleo do firmware: as regras de um aparelho sem o hardware. Ver [docs/firmware.md](docs/firmware.md) |
 | `src/core` | Modelo, catálogo de peças, ferramentas, checagens e motor. Roda no Node e no navegador |
 | `src/server` | HTTP, WebSocket, MCP e o arquivo salvo |
 | `src/web` | A cena em Three.js, o vidro e os painéis em React |
 
-`npm run check` confere os tipos e roda os testes. `npm run build:demo` gera a versão de um arquivo só, sem servidor, em `dist/demo`.
+`npm run check` confere os tipos e roda os testes. Os testes compilam o núcleo do firmware, então precisam do Zig 0.17.1: `brew install zig`, ou `pip install ziglang==0.17.1`, ou `ZIG=/caminho/do/zig`. `npm run build:demo` gera a versão de um arquivo só, sem servidor, em `dist/demo`.
 
 `scripts/interact.mjs`, `scripts/live.mjs` e `scripts/shot.mjs` testam num navegador real. Antes, rode `npx playwright install chromium` e gere as builds.

@@ -1,0 +1,11 @@
+{
+  "name": "electrowright",
+  "version": "0.1.0",
+  "description": "The rules of a device without its hardware, built for the board and for WebAssembly.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

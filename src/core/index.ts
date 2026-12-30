@@ -9,3 +9,4 @@ export * from './tools.js';
 export * from './engine.js';
 export * from './examples.js';
 export * from './device-protocol.js';
+export * from './firmware.js';
