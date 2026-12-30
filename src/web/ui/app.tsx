@@ -149,7 +149,7 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
         const rects = (selector: string) => [...root.current!.querySelectorAll<HTMLElement>(selector)]
           .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
         const frame = { ...size.current, bottom };
-        const taken = overlay.current?.place(s, frame, rects('.source'));
+        const taken = overlay.current?.place(s, frame, rects('.source'), rects('.inspector.is-open'));
         liveLayer.current?.place(s, frame, taken ?? [], rects('.top [data-glass], .side > [data-glass], .dock, .toasts > [data-glass], .bench > .projects'));
       },
     });

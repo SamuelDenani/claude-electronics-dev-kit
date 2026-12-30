@@ -46,9 +46,13 @@ async function at(name, width, height, steps, ratio = 1) {
       const over = [...document.querySelectorAll('.brand, .views, .side > [data-glass], .dock, .callout, .reading')]
         .filter((el) => { const r = box(el); return r.width && r.height && getComputedStyle(el).visibility !== 'hidden' && r.left < bar.right && r.right > bar.left && r.top < bar.bottom && r.bottom > bar.top; })
         .map((el) => el.className);
-      return [cut && 'cut', ...over].filter(Boolean).join(', ');
+      const details = document.querySelector('.inspector.is-open');
+      const under = details ? [...document.querySelectorAll('.callout')]
+        .filter((el) => { const r = box(el); const d = box(details); return getComputedStyle(el).visibility !== 'hidden' && r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top; })
+        .map(() => 'a balloon over the details') : [];
+      return [cut && 'cut', ...over, ...under].filter(Boolean).join(', ');
     });
-    check(`${name}, ${what}: the bar is whole and in the clear${clash && ` (${clash})`}`, !clash);
+    check(`${name}, ${what}: nothing is cut or on top of something else${clash && ` (${clash})`}`, !clash);
   };
   await steps(page, shot);
   await page.close();

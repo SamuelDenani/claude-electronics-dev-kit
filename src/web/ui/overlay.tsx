@@ -7,7 +7,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 export interface OverlayHandle {
   /** Called once per drawn frame, before the glass is read. Returns what is now covered, `taken` included. */
-  place(stage: Stage, size: { width: number; height: number; left: number; right: number; top: number; bottom: number }, taken: Rect[]): Rect[];
+  place(stage: Stage, size: { width: number; height: number; left: number; right: number; top: number; bottom: number }, taken: Rect[], panels: Rect[]): Rect[];
 }
 
 const LENS = 144;
@@ -47,7 +47,7 @@ export function Overlay({ ws, hover, handle, open, close }: { ws: Workspace; hov
   const tag = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(handle, () => ({
-    place(stage, size, taken) {
+    place(stage, size, taken, panels) {
       const callouts = [...root.current!.querySelectorAll<HTMLElement>('.callout')];
       const middle = size.left + (size.width - size.left - size.right) / 2;
       const placed: Rect[] = [...taken];
@@ -100,6 +100,14 @@ export function Overlay({ ws, hover, handle, open, close }: { ws: Workspace; hov
         y = [wanted, ...placed.flatMap((o) => [o.y - h - 12, o.y + o.h + 12])]
           .filter((at) => at >= size.top && at <= lowest && free(at))
           .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0] ?? wanted;
+        // A phone's open details lie over the scene. Two texts on top of each other are read by no one.
+        const covered = panels.some((o) => x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y);
+        el.style.visibility = covered ? 'hidden' : '';
+        if (covered) {
+          el.dataset.opacity = el.style.opacity = '0';
+          path?.setAttribute('d', '');
+          continue;
+        }
         placed.push({ x, y, w, h });
         el.style.transform = `translate(${x}px, ${y}px)`;
         el.dataset.opacity = el.style.opacity = '1';
