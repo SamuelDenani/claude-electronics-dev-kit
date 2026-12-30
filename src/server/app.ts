@@ -8,6 +8,7 @@ import { PREBUILT_FIRMWARE, folderStore } from './firmware-store.js';
 import { handleMcp } from './mcp.js';
 import { Mirror, type BrokerOptions } from './mirror.js';
 import type { ClientMessage, ServerMessage, WireState } from './protocol.js';
+import type { Recorder } from './recorder.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -57,7 +58,7 @@ export interface KitServer {
   engine: Engine;
 }
 
-export function createKitServer(ws: Workspace, options: { library?: Library; webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string; broker?: BrokerOptions; firmware?: FirmwareStore } = {}): KitServer {
+export function createKitServer(ws: Workspace, options: { library?: Library; webDir?: string; onChange?: (ws: Workspace) => void; openBench?: () => void; remoteOrigin?: string; broker?: BrokerOptions; firmware?: FirmwareStore; recorder?: Recorder } = {}): KitServer {
   const remote = options.remoteOrigin ? new URL(options.remoteOrigin) : undefined;
   const engine = new Engine(ws, options.library);
   const clients = new Set<WebSocket>();
@@ -76,9 +77,12 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
 
   const firmware = options.firmware ?? folderStore([PREBUILT_FIRMWARE]);
   const simState = () => engine.sim?.state(engine.workspace) ?? null;
-  /** The last simulation the screens were told of, so calls that do not touch it say nothing. */
+  const replayState = () => engine.replay?.state(engine.workspace) ?? null;
+  /** The last ones the screens were told of, so calls that do not touch them say nothing. */
   let simTold = 'null';
-  const mirror = options.broker && new Mirror(options.broker);
+  let replayTold = 'null';
+  const { recorder } = options;
+  const mirror = options.broker && new Mirror(options.broker, recorder && ((device, event, at) => recorder.record(device, event, at)));
   const nothing = (): LiveState => ({ now: Date.now(), broker: 'none', devices: [] });
   const asked = new Map<string, number>();
   /** Boards on screen in an open tab, and the ones just asked about, are asked to report quickly. */
@@ -111,6 +115,12 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
       simTold = told;
       for (const client of clients) send(client, { type: 'sim', sim });
     }
+    const replay = replayState();
+    const retold = JSON.stringify(replay);
+    if (retold !== replayTold) {
+      replayTold = retold;
+      for (const client of clients) send(client, { type: 'replay', replay });
+    }
     look();
     options.onChange?.(next);
   });
@@ -130,7 +140,7 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
     });
     send(latest, { type: 'capture', id });
   });
-  const refreshHost = () => { engine.host = clients.size ? { capture, screen, live, firmware } : { live, firmware }; };
+  const refreshHost = () => { engine.host = { live, firmware, recordings: recorder, ...(clients.size ? { capture, screen } : {}) }; };
   refreshHost();
 
   const viewer = async (ms: number) => {
@@ -202,6 +212,7 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
       send(client, { type: 'state', state: state() });
       send(client, { type: 'live', live: mirror?.state() ?? nothing() });
       send(client, { type: 'sim', sim: simState() });
+      send(client, { type: 'replay', replay: replayState() });
       look();
       client.on('close', () => {
         clients.delete(client);
@@ -236,6 +247,7 @@ export function createKitServer(ws: Workspace, options: { library?: Library; web
     clearInterval(looking);
     clearTimeout(telling);
     void mirror?.close();
+    recorder?.close();
   });
   return { http, engine };
 }

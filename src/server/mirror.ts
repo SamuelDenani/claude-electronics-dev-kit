@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
-import { LiveTracker, type LiveState } from '../core/index.js';
+import { LiveTracker, type DeviceEvent, type LiveDevice, type LiveState } from '../core/index.js';
 
 export interface BrokerOptions {
   url: string;
@@ -19,14 +19,15 @@ const ANSWER_MS = 1500;
  */
 export class Mirror {
   private client: MqttClient;
-  private tracker = new LiveTracker();
+  private tracker: LiveTracker;
   private broker: LiveState['broker'] = 'connecting';
   private watched = new Set<string>();
   private timer: ReturnType<typeof setInterval>;
   private listeners = new Set<() => void>();
   private lastError = '';
 
-  constructor(options: BrokerOptions) {
+  constructor(options: BrokerOptions, onEvent?: (device: LiveDevice, event: DeviceEvent, at: number) => void) {
+    this.tracker = new LiveTracker(onEvent);
     this.client = mqtt.connect(options.url, {
       username: options.username, password: options.password, clientId: `electrowright-${randomBytes(4).toString('hex')}`,
       reconnectPeriod: 2000, resubscribe: false, queueQoSZero: false,

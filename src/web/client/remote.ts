@@ -1,4 +1,4 @@
-import type { Screen, SimState, ToolResult } from '../../core/index.js';
+import type { ReplayState, Screen, SimState, ToolResult } from '../../core/index.js';
 import type { ServerMessage } from '../../server/protocol.js';
 import type { Heard, KitClient, Snapshot } from './client.js';
 
@@ -7,6 +7,7 @@ export class RemoteClient implements KitClient {
   snapshot: Snapshot | undefined;
   live: Heard | undefined;
   sim: SimState | undefined;
+  replay: ReplayState | undefined;
   private liveListeners = new Set<() => void>();
   private socket?: WebSocket;
   private listeners = new Set<() => void>();
@@ -43,6 +44,9 @@ export class RemoteClient implements KitClient {
       this.liveListeners.forEach((l) => l());
     } else if (message.type === 'sim') {
       this.sim = message.sim ?? undefined;
+      this.liveListeners.forEach((l) => l());
+    } else if (message.type === 'replay') {
+      this.replay = message.replay ?? undefined;
       this.liveListeners.forEach((l) => l());
     } else if (message.type === 'result') {
       const waiting = this.pending.get(message.id);

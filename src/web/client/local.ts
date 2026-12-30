@@ -68,6 +68,8 @@ export class LocalClient implements KitClient {
 
   /** No server, so no broker to listen to. */
   readonly live = undefined;
+  /** And nothing is recorded. */
+  readonly replay = undefined;
   subscribeLive(listener: () => void): () => void {
     this.liveListeners.add(listener);
     return () => this.liveListeners.delete(listener);

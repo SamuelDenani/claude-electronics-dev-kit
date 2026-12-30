@@ -106,7 +106,7 @@ Todo evento leva:
 
 **`value` de uma saída é o que a placa comandou, não o que foi medido.** `D1` em 1 quer dizer que a placa mandou, não que o relé fechou nem que o motor girou.
 
-Com `type`, são os outros eventos, de que o replay precisa:
+Com `type`, são os outros eventos, de que o [replay](rfc.md#gravação-e-replay) precisa:
 
 | `type` | Campos a mais | Limite |
 | --- | --- | --- |

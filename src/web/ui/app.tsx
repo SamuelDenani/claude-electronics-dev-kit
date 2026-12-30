@@ -113,14 +113,14 @@ function Bench({ client, snapshot }: { client: KitClient; snapshot: Snapshot }) 
     try { store('controls', show ? 'shown' : 'hidden'); } catch { /* private window */ }
   };
 
-  const run = useCallback((tool: string, input?: unknown) => {
+  const run = useCallback((tool: string, input?: unknown): Promise<void> | void => {
     if (looking.current && !['set_view', 'set_hologram'].includes(tool)) {
       // Drawn again, so a part dragged in the old version goes back to its place.
       stage.current!.update(looking.current);
       setError('Você está olhando uma versão. Toque em Voltar para editar.');
       return;
     }
-    client.call(tool, input).then(
+    return client.call(tool, input).then(
       () => setError(undefined),
       (e: Error & { human?: string }) => setError(e.human ?? e.message),
     );

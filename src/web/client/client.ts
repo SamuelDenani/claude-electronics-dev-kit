@@ -1,4 +1,4 @@
-import type { KitEvent, LiveState, Screen, SimState, ToolResult, Workspace } from '../../core/index.js';
+import type { KitEvent, LiveState, ReplayState, Screen, SimState, ToolResult, Workspace } from '../../core/index.js';
 
 export interface Snapshot {
   ws: Workspace;
@@ -27,7 +27,9 @@ export interface KitClient {
   readonly live: Heard | undefined;
   /** The simulation, while the Simulado mode is on. */
   readonly sim: SimState | undefined;
-  /** Hears of both. */
+  /** The recorded day on screen, while the Replay mode is on. */
+  readonly replay: ReplayState | undefined;
+  /** Hears of all three. */
   subscribeLive(listener: () => void): () => void;
   /** Lets the host answer capture_view with what this page is showing. */
   setCapture(capture: () => string): void;

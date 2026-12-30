@@ -1,9 +1,9 @@
 /**
- * What the boards say, real or simulated, on top of the bench. Everything here subscribes on its own, so a value
+ * What the boards say, real, simulated or replayed, on top of the bench. Everything here subscribes on its own, so a value
  * arriving does not draw the whole page again.
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref, type RefObject } from 'react';
-import { DEVICE_ID, boundBoards, buildNets, findTerminal, type BoundBoard, type Reading, type SimInput, type SimState, type Workspace } from '../../core/index.js';
+import { DEVICE_ID, boundBoards, buildNets, findTerminal, type BoundBoard, type Reading, type ReplayDifference, type ReplayState, type SimInput, type SimState, type Workspace } from '../../core/index.js';
 import type { KitClient, Snapshot } from '../client/client.js';
 import type { PartShown, Stage } from '../scene/stage.js';
 import type { Rect } from './overlay.js';
@@ -31,6 +31,12 @@ function useBoards(client: KitClient, ws: Workspace) {
 export function useSim(client: KitClient): SimState | undefined {
   const sim = useCallback(() => client.sim, [client]);
   return useSyncExternalStore(useCallback((l: () => void) => client.subscribeLive(l), [client]), sim, sim);
+}
+
+/** The recorded day on screen, when the Replay mode is on. It does not mix with the other two either. */
+export function useReplay(client: KitClient): ReplayState | undefined {
+  const replay = useCallback(() => client.replay, [client]);
+  return useSyncExternalStore(useCallback((l: () => void) => client.subscribeLive(l), [client]), replay, replay);
 }
 
 const elapsed = (ms: number) => {
@@ -66,24 +72,97 @@ function summary(mode: Snapshot['mode'], link: Snapshot['link'], broker: string 
   return { text: `${boards.length} aparelhos, ${up} no ar${gap}`, bad: up < boards.length || lost > 0 };
 }
 
+const toTheSecond = (at: number) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** From the name of the day, which is the server's, so no time zone moves it. */
+const dayText = (day: string) => day.split('-').slice(1).reverse().join('/');
+const lasting = (ms: number) => {
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 1 ? 'menos de 1 min' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+};
+const counted = (n: number) => (n === 1 ? '1 diferença' : `${n} diferenças`);
+const verdictText = (replay: ReplayState) =>
+  replay.verdict === 'different' ? counted(replay.provenDifferences) : replay.verdict === 'same' ? 'Igual à gravação' : 'Sem prova';
+const LIMIT = 'O que foi gravado não reage à decisão nova.';
+
+/** The recorded day as a line: where the replay agrees, where it does not, and where nothing is proven. */
+function Timeline({ replay, run }: { replay: ReplayState; run: Run }) {
+  const [dragged, setDragged] = useState<number>();
+  const { from, to } = replay;
+  const at = dragged ?? replay.at;
+  const place = (a: number, b: number) => ({ left: `${((a - from) / Math.max(1, to - from)) * 100}%`, width: `${((b - a) / Math.max(1, to - from)) * 100}%` });
+  const commit = () => {
+    if (dragged !== undefined) run('seek_replay', { at: dragged });
+    setDragged(undefined);
+  };
+  const earlier = replay.differences.findLast((d) => d.from < replay.at);
+  const later = replay.differences.find((d) => d.from > replay.at);
+  const jump = (to?: ReplayDifference) => to && run('seek_replay', { at: to.from });
+  return (
+    <div className="timeline">
+      {replay.differences.length > 0 && <button className="icon" disabled={!earlier} onClick={() => jump(earlier)} aria-label="Diferença anterior" title="Diferença anterior">‹</button>}
+      <div className="track">
+        <div aria-hidden="true">
+          {replay.stretches.map((s) => <i key={s.from} className={s.proven ? 'is-same' : 'is-unproven'} style={place(s.from, s.to)} />)}
+          {replay.differences.map((d) => <i key={`${d.pin} ${d.from}`} className={d.proven ? 'is-different' : 'is-doubt'} style={place(d.from, d.to)} />)}
+        </div>
+        <input type="range" min={from} max={to} step={1000} value={at} aria-label="Hora da gravação" aria-valuetext={toTheSecond(at)}
+          onChange={(e) => setDragged(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      </div>
+      {replay.differences.length > 0 && <button className="icon" disabled={!later} onClick={() => jump(later)} aria-label="Próxima diferença" title="Próxima diferença">›</button>}
+      <time>{toTheSecond(at)}</time>
+    </div>
+  );
+}
+
+type Run = (tool: string, input?: unknown) => void | Promise<void>;
+
 /** Where the values on the bench come from. Only one source at a time, so they never mix. */
 export function SourceBar({ client, ws, snapshot, select, run }: {
-  client: KitClient; ws: Workspace; snapshot: Snapshot; select(part: string): void; run(tool: string, input?: unknown): void;
+  client: KitClient; ws: Workspace; snapshot: Snapshot; select(part: string): void; run: Run;
 }) {
   const { heard, boards, now } = useBoards(client, ws);
   const sim = useSim(client);
+  const replay = useReplay(client);
+  /** A long day takes a moment. */
+  const [working, setWorking] = useState(false);
+  const start = (input: unknown = {}) => {
+    setWorking(true);
+    void Promise.resolve(run('start_replay', input)).finally(() => setWorking(false));
+  };
   const board = Object.values(ws.parts).find((p) => p.kind === 'nodemcu-v3');
   const real = summary(snapshot.mode, snapshot.link, heard?.state.broker, boards, now);
-  const text = sim ? `${elapsed(sim.now)} simulados` : real.text;
+  const text = sim ? `${elapsed(sim.now)} simulados` : working ? 'Repetindo o dia gravado' : real.text;
   return (
-    <div className={`source ${sim ? 'is-sim' : ''}`} data-glass="bar" role="group" aria-label="Fonte dos valores">
+    <div className={`source ${sim ? 'is-sim' : replay ? 'is-replay' : ''}`} data-glass="bar" role="group" aria-label="Fonte dos valores">
       <div className="segments">
-        <button aria-pressed={!sim} onClick={() => sim && run('stop_sim')} title="O que a placa de verdade diz">Real</button>
+        <button aria-pressed={!sim && !replay} onClick={() => (sim ? run('stop_sim') : replay && run('stop_replay'))} title="O que a placa de verdade diz">Real</button>
         <button aria-pressed={Boolean(sim)} disabled={!sim && !board} onClick={() => !sim && run('start_sim')}
           title={board ? 'O firmware rodando com as peças da bancada' : 'Ponha uma placa na bancada'}>Simulado</button>
-        <button aria-pressed={false} disabled title="Ainda não disponível">Replay</button>
+        <button aria-pressed={Boolean(replay)} disabled={snapshot.mode === 'demo' || working || (!replay && !board)} onClick={() => !replay && start()}
+          title={snapshot.mode === 'demo' ? 'Precisa do servidor, que guarda as gravações' : board ? 'Um dia gravado, repetido num firmware' : 'Ponha uma placa na bancada'}>Replay</button>
       </div>
-      {sim ? (
+      {replay ? (
+        <>
+          <button className={`news ${replay.verdict === 'same' ? '' : 'is-bad'}`} onClick={() => select(replay.board)} title="Ver a comparação">
+            {working ? text : verdictText(replay)}{!working && replay.unprovenMs > 0 && replay.verdict !== 'unproven' && ` · ${lasting(replay.unprovenMs)} sem prova`}
+          </button>
+          <span className="choices">
+            <select value={`${replay.device} ${replay.day}`} disabled={working} aria-label="Gravação" onChange={(e) => {
+              const [device, day] = e.target.value.split(' ');
+              start({ device, day, part: replay.board });
+            }}>
+              {replay.days.map(({ device, day }) => <option key={`${device} ${day}`} value={`${device} ${day}`}>{device} {dayText(day)}</option>)}
+            </select>
+            {replay.available.length > 1 && (
+              <select value={replay.firmware} disabled={working} aria-label="Firmware" onChange={(e) => start({ device: replay.device, day: replay.day, part: replay.board, firmware: e.target.value })}>
+                {replay.available.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            )}
+          </span>
+          <Timeline replay={replay} run={run} />
+          <p className="limit">{LIMIT}</p>
+        </>
+      ) : sim ? (
         <>
           <button className="news" onClick={() => select(sim.board)} title={sim.notes.join(' ') || 'Ver a simulação'}>
             {text}{sim.notes.length > 0 && <b> · {sim.notes.length === 1 ? '1 aviso' : `${sim.notes.length} avisos`}</b>}
@@ -114,7 +193,11 @@ export interface LiveHandle {
 interface Shown extends Pick<Reading, 'pin' | 'dir' | 'signal' | 'at' | 'stale' | 'uncertain'> {
   ref: string;
   value: number;
+  /** Replay only, where the board commanded something else that day. */
+  recorded?: number;
 }
+
+type Source = 'real' | 'sim' | 'replay';
 
 const readingsOf = (boards: BoundBoard[]): Shown[] =>
   boards.flatMap((b) => b.pins.filter((p): p is Reading & Shown => p.ref !== undefined && p.value !== undefined));
@@ -122,9 +205,17 @@ const readingsOf = (boards: BoundBoard[]): Shown[] =>
 const simulated = (sim: SimState): Shown[] =>
   sim.pins.flatMap((p) => (p.ref ? [{ ...p, ref: p.ref, stale: false, uncertain: false }] : []));
 
-const words = (r: Shown, sim: boolean) => [
+/** At the moment on screen: what the board read, and what this firmware commands. */
+const replayed = (replay: ReplayState): Shown[] => replay.pins.flatMap((p) => {
+  const value = p.dir === 'in' ? p.recorded : p.replayed;
+  if (!p.ref || value === undefined) return [];
+  return [{ pin: p.pin, dir: p.dir, signal: p.signal, ref: p.ref, value, stale: false, uncertain: replay.moment === 'unproven', recorded: p.differs ? p.recorded : undefined }];
+});
+
+const words = (r: Shown, source: Source) => [
   `${r.pin} ${number(r.value)}${r.uncertain ? ' ?' : ''}`,
-  r.dir === 'out' && !sim ? 'comandado' : '',
+  r.dir === 'out' && source === 'real' ? 'comandado' : '',
+  r.recorded !== undefined ? `gravado ${number(r.recorded)}` : '',
   r.stale && r.at !== undefined ? `às ${clock(r.at)}` : '',
 ].filter(Boolean);
 
@@ -195,17 +286,19 @@ export function LiveLayer({ client, ws, hidden, stage, handle, select, run }: {
 }) {
   const { boards } = useBoards(client, ws);
   const running = useSim(client);
+  const repeating = useReplay(client);
   const sim = hidden ? undefined : running;
-  const readings = hidden ? [] : sim ? simulated(sim) : readingsOf(boards);
+  const source: Source = sim ? 'sim' : repeating ? 'replay' : 'real';
+  const readings = hidden ? [] : sim ? simulated(sim) : repeating ? replayed(repeating) : readingsOf(boards);
   const inputs = sim?.inputs.filter((i) => ws.parts[i.part]) ?? [];
   const outputs = sim?.outputs.filter((o) => ws.parts[o.part]) ?? [];
   const root = useRef<HTMLDivElement>(null);
   const lines = useRef<SVGSVGElement>(null);
-  const drawn = JSON.stringify([readings.map((r) => [r.ref, words(r, Boolean(sim)), r.stale, r.value]), inputs, outputs]);
+  const drawn = JSON.stringify([readings.map((r) => [r.ref, words(r, source), r.stale, r.value]), inputs, outputs]);
 
   useLayoutEffect(() => {
     stage.current?.setSim(looks(sim));
-    stage.current?.setLive(glowOf(ws, readings), readings.map((r) => ({ terminal: r.ref, text: `${words(r, Boolean(sim)).join(', ')}${sim ? ' (simulado)' : ''}` })));
+    stage.current?.setLive(glowOf(ws, readings), readings.map((r) => ({ terminal: r.ref, text: `${words(r, source).join(', ')}${{ real: '', sim: ' (simulado)', replay: ' (replay)' }[source]}` })));
   }, [drawn, ws, stage]);
 
   useImperativeHandle(handle, () => ({
@@ -251,14 +344,14 @@ export function LiveLayer({ client, ws, hidden, stage, handle, select, run }: {
   }));
 
   return (
-    <div className={`overlay readings ${sim ? 'is-sim' : ''}`} ref={root}>
+    <div className={`overlay readings ${source === 'real' ? '' : 'is-sim'}`} ref={root}>
       <svg className="leaders" ref={lines} aria-hidden="true">
         {[...readings.map((r) => r.ref), ...inputs.map((i) => i.part), ...outputs.map((o) => o.part)].map((key) => <path key={key} />)}
       </svg>
       {readings.map((r) => {
-        const [value, ...rest] = words(r, Boolean(sim));
+        const [value, ...rest] = words(r, source);
         return (
-          <button key={r.ref} className={`reading ${r.stale ? 'is-stale' : ''}`} data-terminal={r.ref} onClick={() => select(r.ref)}>
+          <button key={r.ref} className={`reading ${r.stale ? 'is-stale' : ''} ${r.recorded !== undefined ? 'is-different' : ''}`} data-terminal={r.ref} onClick={() => select(r.ref)}>
             <strong>{value}</strong>
             {rest.map((word) => <span key={word}>{word}</span>)}
           </button>
@@ -280,8 +373,61 @@ export function LiveLayer({ client, ws, hidden, stage, handle, select, run }: {
   );
 }
 
+const DOUBTS = {
+  hole: 'faltam eventos na gravação',
+  start: 'a placa já estava ligada quando a gravação começou',
+  memory: 'a placa pode ter lembrado algo de antes de ligar',
+};
+/** The panel is narrow: the line in the bar has them all. */
+const LISTED = 6;
+
+/** What the comparison found, and how far it can be trusted. */
+function ReplaySection({ replay, run }: { replay: ReplayState; run: Run }) {
+  const listed = replay.differences.filter((d) => d.proven).slice(0, LISTED);
+  const doubts = replay.stretches.filter((s) => !s.proven).slice(0, LISTED);
+  const seek = (at: number) => run('seek_replay', { at });
+  return (
+    <section className="device replay">
+      <h3>Replay</h3>
+      <p>
+        <strong>{replay.device}</strong> em {dayText(replay.day)}, gravado com o firmware {replay.recordedVersions.join(' e ')} e repetido no{' '}
+        <strong>{replay.firmware}</strong> {replay.version}{replay.sameVersion && ', a mesma versão'}.
+      </p>
+      <p>
+        {replay.verdict === 'same' ? `Mesmas saídas em ${lasting(replay.provenMs)}.` : replay.verdict === 'different' ? `${counted(replay.provenDifferences)} em ${lasting(replay.provenMs)}.` : 'Nenhum trecho serve de prova.'}
+      </p>
+      {replay.sameVersion && replay.verdict === 'different' && <p className="warning">Com a mesma versão, a diferença vem da simulação ou de algo que a gravação não conta.</p>}
+      {listed.length > 0 && (
+        <ul className="events">
+          {listed.map((d) => (
+            <li key={`${d.pin} ${d.from}`}>
+              <button onClick={() => seek(d.from)}><time>{toTheSecond(d.from)}</time> {d.pin}: {d.replayed === undefined ? 'nada' : number(d.replayed)}, gravado {d.recorded === undefined ? 'nada' : number(d.recorded)}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {replay.provenDifferences > listed.length && <p className="small">E mais {replay.provenDifferences - listed.length}, na linha do tempo.</p>}
+      {doubts.map((s) => <p key={s.from} className="warning">Das {clock(s.from)} às {clock(s.to)} não conta: {DOUBTS[s.reason ?? 'hole']}.</p>)}
+      {replay.notes.map((note) => <p key={note} className="warning">{note}</p>)}
+      {replay.moment === 'off' ? <p>Às {toTheSecond(replay.at)} não há notícia da placa.</p> : replay.events.length > 0 && (
+        <>
+          <p>Até as {toTheSecond(replay.at)}:</p>
+          <ul className="events">{replay.events.toReversed().map((e, i) => <li key={`${e.at} ${i}`}><time>{toTheSecond(e.at)}</time> {e.text}</li>)}</ul>
+        </>
+      )}
+      <p className="small">{LIMIT} Serve para achar regressão, não para prever.</p>
+    </section>
+  );
+}
+
+/** In place of the real board while another source is on. */
+export function ModeSection({ client, run }: { client: KitClient; run: Run }) {
+  const replay = useReplay(client);
+  return replay ? <ReplaySection replay={replay} run={run} /> : <SimSection client={client} />;
+}
+
 /** What the simulation cannot make sense of, and what changed in it lately. */
-export function SimSection({ client }: { client: KitClient }) {
+function SimSection({ client }: { client: KitClient }) {
   const sim = useSim(client);
   if (!sim) return null;
   return (
@@ -302,14 +448,15 @@ export function SimSection({ client }: { client: KitClient }) {
 export function DeviceSection({ client, ws, part, run }: { client: KitClient; ws: Workspace; part: string; run(tool: string, input?: unknown): void }) {
   const { heard, boards, now } = useBoards(client, ws);
   const sim = useSim(client);
+  const replay = useReplay(client);
   const [typed, setTyped] = useState('');
   const device = ws.parts[part]!.device;
   const board = boards.find((b) => b.part === part);
   const bound = new Set(Object.values(ws.parts).map((p) => p.device));
   const seen = heard?.state.devices.filter((d) => d.status !== 'unseen' && !bound.has(d.id)) ?? [];
   const bind = (id: string) => { run('bind_device', { part, device: id }); setTyped(''); };
-  // While simulating, nothing of the real board shows.
-  if (sim) return <SimSection client={client} />;
+  // While simulating or replaying, nothing of the real board shows.
+  if (sim || replay) return <ModeSection client={client} run={run} />;
 
   if (device) {
     return (
@@ -348,8 +495,19 @@ export function DeviceSection({ client, ws, part, run }: { client: KitClient; ws
 export function PinLive({ client, ws, terminal }: { client: KitClient; ws: Workspace; terminal: string }) {
   const { boards, now } = useBoards(client, ws);
   const sim = useSim(client);
-  const reading = (sim ? simulated(sim) : readingsOf(boards)).find((r) => r.ref === terminal);
+  const replay = useReplay(client);
+  const reading = (sim ? simulated(sim) : replay ? replayed(replay) : readingsOf(boards)).find((r) => r.ref === terminal);
   if (!reading) return null;
+  if (replay) {
+    return (
+      <section className="device">
+        <h3>Replay</h3>
+        <p><strong>{number(reading.value)}</strong>{reading.dir === 'out' ? `, o que este firmware comanda às ${toTheSecond(replay.at)}.` : `, o que a placa leu até as ${toTheSecond(replay.at)}.`}</p>
+        {reading.recorded !== undefined && <p className="warning">A placa comandou {number(reading.recorded)}.</p>}
+        {reading.uncertain && <p className="warning">Este trecho não conta como prova.</p>}
+      </section>
+    );
+  }
   if (sim) {
     return (
       <section className="device">

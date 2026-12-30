@@ -38,6 +38,7 @@ Uma ferramenta nova em `src/core/tools.ts` já aparece no MCP e em `/api/tools`,
 | Conferir | `set_pin_status` |
 | Ao vivo | `bind_device`, `get_live` |
 | Simulado | `start_sim`, `set_input`, `step_sim`, `stop_sim` |
+| Replay | `list_recordings`, `start_replay`, `seek_replay`, `save_scenario`, `stop_replay` |
 | Voltar | `undo`, `redo`, `clear_workspace` |
 
 `capture_view` devolve uma foto da cena com a câmera em que você está, então o Claude vê o que você vê.
@@ -74,6 +75,34 @@ O `.wasm` do firmware roda no mesmo motor da bancada, e as peças ligadas à pla
 - **Sem rede.** A placa simulada nunca é ligada à rede, então não publica nada, e um relé simulado não alcança o de verdade. O `.wasm` não importa nada.
 - **De onde vem o firmware.** Só pelo nome, do que vem junto em `lib/electrowright/prebuilt` ou de uma pasta local (`ELECTROWRIGHT_FIRMWARE_DIR`). Manifesto assinado, para firmware de fora, fica para quando houver instalação em placa.
 - **Fora da bancada.** A simulação não entra no Diário, no Desfazer nem no arquivo, e acaba ao trocar de projeto ou tirar a placa. Quem mexeu aparece no registro dela, no painel.
+
+## Gravação e Replay
+
+O servidor guarda os `event` de cada aparelho, e o Replay os dá de novo a um firmware. Vem da seção 5 da RFC (issue #5) e da issue #12.
+
+**O arquivo.** `recordings/<aparelho>/<dia>.jsonl`, uma linha por evento, com a hora em que o servidor ouviu. O dia é o do relógio do servidor. No começo do arquivo e a cada boot vai também o `hello`, que diz versão e pinos. Só entra o que o espelho aceitou. Um arquivo tem no máximo 64 MB: passou disso, o resto do dia vira buraco.
+
+**O que é repetido.** Só as entradas: boot, pinos de entrada, comandos e rede. O firmware roda num relógio virtual em passos de 10 ms, sem rede. As saídas gravadas só servem para comparar.
+
+**Igual ou diferente.** Duas mudanças para o mesmo valor, a até 50 ms uma da outra, são a mesma. Qualquer outra abre uma diferença, que dura até as duas concordarem de novo.
+
+**O que não prova nada.** Aparece na linha do tempo, com o motivo, e não conta nem como igual nem como diferente:
+
+| Motivo | Por quê | Até quando |
+| --- | --- | --- |
+| Buraco (`hole`) | O evento perdido podia ser uma entrada | O próximo boot |
+| Sem começo (`start`) | A placa já estava ligada quando a gravação começou, e não se sabe o que ela tinha na memória | O próximo boot |
+| Memória (`memory`) | O firmware guarda algo na flash, a gravação não leva isso, e apareceu uma diferença | O próximo boot |
+
+Se o dia começa com a placa já ligada, o servidor busca o boot nos dias anteriores e roda desde lá. Só o dia pedido é julgado.
+
+**O que a gravação não conta.** Um sensor analógico manda uma amostra por minuto e as mudanças grandes, no máximo uma por segundo. Uma regra que decide por um valor entre duas amostras pode sair depois no replay, e isso aparece como diferença mesmo com a versão igual. Com a mesma versão, a tela diz que a causa é a simulação ou algo que a gravação não conta.
+
+**O mundo não responde.** Se o firmware novo ligasse o ventilador antes, a temperatura gravada não mudaria. A tela diz isso o tempo todo.
+
+**Cenário.** `save_scenario` guarda um trecho provado em `scenarios/`, sem aparelho e sem data, com o que a placa comandou como resultado esperado. `runScenario`, em `src/core/replay.ts`, roda um deles num `.wasm` e devolve as diferenças. Ele ainda é dado de casa: no repositório só entra cenário inventado, como os de `lib/electrowright/examples/bench/scenarios`.
+
+**Fora da bancada.** Como o Simulado, não entra no Diário, no Desfazer nem no arquivo, e acaba ao trocar de projeto ou tirar a placa. Um modo desliga o outro.
 
 ## Feed e notas
 

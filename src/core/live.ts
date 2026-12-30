@@ -63,6 +63,9 @@ const AVAILABILITY = /^home\/([^/]+)\/availability$/;
 export class LiveTracker {
   private devices = new Map<string, Tracked>();
 
+  /** `onEvent` hears each event once, in order, after the device took it. */
+  constructor(private onEvent?: (device: LiveDevice, event: DeviceEvent, at: number) => void) {}
+
   private device(id: string): Tracked | undefined {
     let device = this.devices.get(id);
     if (!device && this.devices.size < MAX_DEVICES) {
@@ -155,6 +158,7 @@ export class LiveTracker {
     }
     device.seq = event.seq;
     device.heardAt = now;
+    this.onEvent?.(device, event, now);
     if (event.type === undefined) {
       const pin = device.pins.find((p) => p.pin === event.pin);
       if (pin) Object.assign(pin, { value: event.value, at: now });

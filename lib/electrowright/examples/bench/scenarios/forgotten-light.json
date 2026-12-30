@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "forgotten-light",
+  "kind": "bench",
+  "from": 0,
+  "to": 700000,
+  "events": [
+    { "t": 0, "type": "boot" },
+    { "t": 5, "pin": "D2", "dir": "in", "value": 1 },
+    { "t": 5, "pin": "A0", "dir": "in", "value": 512 },
+    { "t": 60000, "pin": "D2", "dir": "in", "value": 0 },
+    { "t": 60030, "pin": "D1", "dir": "out", "value": 1 },
+    { "t": 60200, "pin": "D2", "dir": "in", "value": 1 },
+    { "t": 90000, "pin": "A0", "dir": "in", "value": 700 },
+    { "t": 90000, "pin": "D5", "dir": "out", "value": 0 },
+    { "t": 660030, "pin": "D1", "dir": "out", "value": 0 }
+  ]
+}
